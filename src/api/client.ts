@@ -106,10 +106,10 @@ export class StudioClient {
   }
 
   usage() { return this.get<Usage>('/api/studio/usage') }
-  designs() { return this.get<{ designs: PublicDesign[] }>('/api/studio/designs') }
+  designs() { return this.get<PublicDesign[]>('/api/studio/designs') }
   design(id: string) { return this.get<DesignDetail>(`/api/studio/designs/${enc(id)}`) }
   createDesign(kind: StudioKind, name?: string) {
-    return this.post<{ design: PublicDesign }>('/api/studio/designs', { kind, agent: 'codex', ...(name ? { name } : {}) })
+    return this.post<PublicDesign>('/api/studio/designs', { kind, agent: 'codex', ...(name ? { name } : {}) })
   }
   prompt(id: string, body: unknown) { return this.post<any>(`/api/studio/designs/${enc(id)}/prompts`, body) }
   renders(id: string, body: unknown) { return this.post<any>(`/api/studio/designs/${enc(id)}/renders`, body) }
