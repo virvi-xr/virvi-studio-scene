@@ -232,6 +232,54 @@ describe('startStudioLoop', () => {
     expect(c.calls).toEqual(['renewIfDue', 'design:new', 'renewIfDue', 'usage', 'designs', 'design:only'])
     expect(loop.state().activeDesignId).toBe('only')
   })
+
+  it('select during a poll: the old design is dropped and the new one is read at once', async () => {
+    const c = fake()
+    const { frame, clock, loop, updates } = setup(c)
+    await frame()
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    const design = c.design
+    let entered!: () => void
+    const inDesign = new Promise<void>((r) => { entered = r })
+    c.design = async (id: string) => { entered(); await gate; return design(id) }
+    clock.t += 30_000
+    clock.fn!()
+    await inDesign // the poll for 'new' is now waiting on the server
+    expect(c.calls.slice(-1)).toEqual(['renewIfDue'])
+    loop.select('old')
+    release()
+    await loop.settled()
+    expect(updates.every((u) => !u.detail || u.detail.design.id === u.activeDesignId)).toBe(true)
+    expect(loop.state().activeDesignId).toBe('old')
+    c.design = design
+    c.calls.length = 0
+    await frame() // same instant: no 30 s wait
+    expect(c.calls).toEqual(['renewIfDue', 'design:old'])
+    expect(loop.state().detail?.design.id).toBe('old')
+  })
+
+  it('refresh during a poll polls again right after it', async () => {
+    const c = fake()
+    const { frame, clock, loop } = setup(c)
+    await frame()
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    const design = c.design
+    let entered!: () => void
+    const inDesign = new Promise<void>((r) => { entered = r })
+    c.design = async (id: string) => { entered(); await gate; return design(id) }
+    clock.t += 30_000
+    clock.fn!()
+    await inDesign
+    loop.refresh({ full: true })
+    release()
+    await loop.settled()
+    c.design = design
+    c.calls.length = 0
+    await frame()
+    expect(c.calls).toEqual(['renewIfDue', 'usage', 'designs', 'design:new'])
+  })
 })
 
 const design0 = () => design('only', '2026-05-01')

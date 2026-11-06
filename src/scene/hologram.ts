@@ -8,7 +8,7 @@ import type { DesignDetail } from '../api/types'
 import { refusalText } from '../studio/copy'
 import { FrameCache, frameIndexAfterDrag, frameSrc, spinFrameCount } from '../studio/frames'
 import type { LoopState } from '../studio/loop'
-import { viewChoices, viewStatus, type ViewChoice } from '../studio/views'
+import { checkUi, viewChoices, ViewAsks, viewStatus, type ViewChoice } from '../studio/views'
 import { worldButton, type WorldButton } from './buttons'
 import { HOLOGRAM } from './positions'
 
@@ -22,7 +22,7 @@ export type HologramDeps = {
 const HOLD_FPS = 12
 const MAX_VIEWS = 9
 const MAX_PIECES = 6
-const PREFETCH_SLOTS = 6
+const PREFETCH_SLOTS = 3 // with the plane and the wall's 3, the scene stays near 10 textures
 const RENDERING = 'Rendering…'
 const FAILED = 'That view didn’t render. Pick it again to try again.'
 
@@ -55,27 +55,32 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
   let note: string | null = null // a refusal or failure, until the next pick
   let setUrls: { id: string; urls: string[] } | null = null
   let retry: string | null = null
-  const asked = new Set<string>()
+  const asks = new ViewAsks()
   const busy = new Set<string>()
+  let checking = false
   const cache = new FrameCache()
 
   const choices = (): ViewChoice[] => (state?.detail && category ? viewChoices(state.detail, category) : [])
   const current = (): ViewChoice | null => choices().find((c) => c.key === picked) ?? null
   const designId = () => state?.detail?.design.id ?? null
 
-  async function ask(choice: ViewChoice) {
+  async function ask(choice: ViewChoice, key: string) {
     const id = designId()
     if (!id || !choice.request || busy.has(choice.key)) return
     busy.add(choice.key)
+    let ok = false
     try {
       const r = choice.request.route === 'renders' ? await deps.client.renders(id, choice.request.body) : await deps.client.setRenders(id, choice.request.body)
       if (r.ok && r.body?.status === 'ready' && Array.isArray(r.body.urls) && choice.request.route === 'set-renders' && state?.detail) {
         const s = viewStatus(state.detail, choice, category ?? '')
         if (s.state === 'fetch_urls') setUrls = { id: s.id, urls: r.body.urls }
       }
+      // A urls fetch that comes back without urls (the view moved on) counts as failed, so it is tried again
+      ok = r.ok && (!key.startsWith('urls/') || Array.isArray(r.body?.urls))
       if (!r.ok) note = refusalText(r.body, new Date()).text
       deps.refresh()
     } finally {
+      if (!ok) asks.failed(key)
       busy.delete(choice.key)
       redraw()
     }
@@ -94,19 +99,29 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     redraw()
   }
 
-  const askKey = (c: ViewChoice) => `${state?.detail?.design.id}/${category}/${c.key}/${revisionOf(state?.detail ?? null, category)}`
+  const checks = () => {
+    const c = current()
+    return c && state?.detail ? checkUi(state.detail, c, { ready: urls.length > 0, sending: checking }) : null
+  }
 
   async function check(fine: boolean) {
     const c = current()
     const id = designId()
-    if (!c?.check || !id) return
+    const ui = checks()
+    if (!c?.check || !id || !ui || (fine ? ui.fineDisabled : ui.clipDisabled)) return
+    checking = true // one report at a time: a double click can't send two
     note = null
-    const r = fine
-      ? await deps.client.emoteCheck(id, { emote: c.check.emote, bodyShape: c.check.bodyShape, state: 'fine' })
-      : await deps.client.clipping(id, c.check)
-    note = r.ok ? null : refusalText({ ...r.body, emote: c.check.emote }, new Date()).text
-    deps.refresh()
     redraw()
+    try {
+      const r = fine
+        ? await deps.client.emoteCheck(id, { emote: c.check.emote, bodyShape: c.check.bodyShape, state: 'fine' })
+        : await deps.client.clipping(id, c.check)
+      note = r.ok ? null : refusalText({ ...r.body, emote: c.check.emote }, new Date()).text
+      deps.refresh()
+    } finally {
+      checking = false
+      redraw()
+    }
   }
 
   // ◀ ▶: one frame per press, and 12 frames a second while held
@@ -212,27 +227,17 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
       b.show(!!v)
       if (v) b.set(v.label, v.key === picked ? 'on' : 'idle')
     })
-    fineButton.show(!!c?.check)
-    clipButton.show(!!c?.check)
-    const checked = c?.check && detail?.set.checks.find((k) => k.emote === c.check!.emote && k.bodyShape === c.check!.bodyShape)?.state
-    fineButton.set('Looks fine', checked === 'fine' ? 'on' : 'idle')
-    clipButton.set('I see clipping', checked === 'clipping' ? 'on' : 'idle')
 
     const building = state?.view.stage === 'building'
     const lines: string[] = []
     let next: string[] = urls
     if (detail && c) {
       const s = viewStatus(detail, c, category ?? '')
-      if (retry === c.key && s.state !== 'failed' && s.state !== 'missing') retry = null
-      const once = (key: string) => { if (!asked.has(key)) { asked.add(key); void ask(c) } }
+      const key = busy.has(c.key) ? null : asks.next(detail, c, category ?? '', { building, retry: retry === c.key, haveUrls: setUrls?.id ?? null })
+      if (retry === c.key) retry = null
+      if (key) void ask(c, key)
       if (s.state === 'ready') next = s.urls
-      else if (s.state === 'fetch_urls') {
-        if (setUrls?.id === s.id) next = setUrls.urls
-        else once(`urls/${s.id}`)
-      } else if (!building && (s.state === 'missing' || (s.state === 'failed' && retry === c.key))) {
-        if (retry === c.key) { asked.delete(askKey(c)); retry = null }
-        once(askKey(c))
-      }
+      else if (s.state === 'fetch_urls' && setUrls?.id === s.id) next = setUrls.urls
       if (s.state === 'rendering' || busy.has(c.key)) lines.push(RENDERING)
       else if (s.state === 'failed') lines.push(FAILED)
       if (s.state !== 'ready' && s.state !== 'fetch_urls' && !building) next = []
@@ -244,25 +249,31 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     if (spun.join('|') !== urls.join('|')) { // render URLs are stable within the hour, so a re-read changes nothing
       urls = spun
       cache.reset(`${designId()}/${category}/${picked}/${urls[0] ?? ''}`)
+      prefetch.forEach((e) => Material.deleteFrom(e)) // the last view's frames don't hold textures
       if (frame >= urls.length) frame = 0
     }
     left.show(urls.length > 1)
     right.show(urls.length > 1)
+
+    const ui = checks()
+    fineButton.show(!!ui && !ui.fixing)
+    clipButton.show(!!ui && !ui.fixing)
+    if (ui) {
+      fineButton.set('Looks fine', ui.fineDisabled ? 'off' : ui.state === 'fine' ? 'on' : 'idle')
+      clipButton.set('I see clipping', ui.clipDisabled ? 'off' : ui.state === 'clipping' ? 'on' : 'idle')
+      if (!building) lines.push(...ui.lines)
+    }
     dim = building
     showFrame()
     TextShape.getMutable(status).text = lines.join('\n')
   }
 
   return {
-    update(s: LoopState) { state = s; redraw() },
+    update(s: LoopState) { state = s; asks.polled(); redraw() },
   }
 }
 
 /** The view a design opens on: On avatar for a wearable (as the website), the first one otherwise. */
 function defaultIndex(detail: DesignDetail | null, list: ViewChoice[]): number {
   return detail?.design.kind === 'wearable' && list.length > 1 ? 1 : 0
-}
-
-function revisionOf(detail: DesignDetail | null, category: string | null): number | null {
-  return detail?.pieces.find((p) => p.category === category)?.revision?.number ?? null
 }

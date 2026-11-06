@@ -40,6 +40,8 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
   let checkoutOpen = false
   let nextAt = 0
   let inFlight: Promise<void> | null = null
+  let epoch = 0 // bumped by select: a step that started before it drops what it read
+  let again = false // select or refresh during a step: poll again right after it
 
   const state = (): LoopState => ({
     view: viewOf({ signIn, usage: usageResult, detail }),
@@ -51,6 +53,8 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
   const publish = () => onUpdate(state())
 
   async function step(): Promise<void> {
+    const mine = epoch
+    const stale = () => epoch !== mine
     if (signIn !== 'studio') {
       signIn = await client.signIn()
       if (signIn !== 'studio') {
@@ -76,8 +80,10 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
         return
       }
     }
+    if (stale()) return
     if (full) {
       const r = await client.designs()
+      if (stale()) return
       if (!r.ok) throw new Error('designs')
       designs = openDesigns(r.body)
       if (!picked || !designs.some((d) => d.id === activeDesignId)) {
@@ -92,6 +98,7 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
       lastFullAt = clock.now()
     } else {
       const r = await client.design(activeDesignId)
+      if (stale()) return
       if (!r.ok) {
         if (r.status !== 404) throw new Error('design')
         // Gone (deleted, or another account): start over from the design list
@@ -113,15 +120,19 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
 
   clock.onTick(() => {
     if (inFlight || clock.now() < nextAt) return
+    again = false
     inFlight = step()
       .catch(() => { nextAt = clock.now() + RETRY_MS }) // the last state stands
-      .finally(() => { inFlight = null })
+      .finally(() => {
+        inFlight = null
+        if (again) nextAt = 0 // asked for during the step: don't wait out the delay it set
+      })
   })
 
   return {
     state,
-    select(id) { activeDesignId = id; picked = id !== null; detail = null; nextAt = 0; if (id === null) needFull = true },
-    refresh(opts) { if (opts?.full) needFull = true; nextAt = 0 },
+    select(id) { epoch++; activeDesignId = id; picked = id !== null; detail = null; nextAt = 0; again = true; if (id === null) needFull = true },
+    refresh(opts) { if (opts?.full) needFull = true; nextAt = 0; again = true },
     setCheckoutOpen(open) { checkoutOpen = open; if (open) nextAt = Math.min(nextAt, clock.now() + 5000) },
     settled: () => inFlight ?? Promise.resolve(),
   }
