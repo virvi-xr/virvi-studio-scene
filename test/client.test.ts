@@ -54,6 +54,28 @@ describe('signIn', () => {
   })
 })
 
+describe('signIn with a broken body', () => {
+  it('an unparseable or non-object 2xx body is unavailable, and keeps the token', async () => {
+    for (const broken of [{ status: 200, json: async () => { throw new SyntaxError('Unexpected end of JSON input') } }, res(200, 'oops'), res(200, null)]) {
+      const { client, plainCalls } = setup({ signed: (n) => (n === 1 ? res(200, STUDIO) : broken) })
+      expect(await client.signIn()).toBe('studio')
+      expect(client.hasToken()).toBe(true)
+      expect(await client.signIn()).toBe('unavailable')
+      expect(client.hasToken()).toBe(true)
+      await client.get('/x')
+      expect(plainCalls[0].init.headers?.authorization).toBe('Bearer tok-1')
+    }
+  })
+  it('hasToken is false before sign-in and after a guest re-sign', async () => {
+    const { client } = setup({ signed: (n) => (n === 1 ? res(200, STUDIO) : res(200, { verified: false })) })
+    expect(client.hasToken()).toBe(false)
+    await client.signIn()
+    expect(client.hasToken()).toBe(true)
+    expect(await client.signIn()).toBe('guest')
+    expect(client.hasToken()).toBe(false)
+  })
+})
+
 describe('requests', () => {
   it('no studio calls before sign-in', async () => {
     const { client, plainCalls } = setup()

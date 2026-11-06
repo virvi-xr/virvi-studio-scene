@@ -45,17 +45,22 @@ export class StudioClient {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ user: { displayName: this.deps.displayName() } }),
       })
-      data = await readBody(r)
       if (r.status < 200 || r.status >= 300) return 'unavailable'
+      data = await r.json()
     } catch {
       return 'unavailable' // keeps whatever token we have
     }
+    // A truncated or unparseable 2xx body says nothing about the visitor: keep the token, like a network failure
+    if (!data || typeof data !== 'object') return 'unavailable'
     if (data.verified !== true) { this.token = null; return 'guest' }
     if (data.studio !== true || typeof data.accessToken !== 'string') { this.token = null; return 'not_studio' }
     this.token = data.accessToken
     this.signedInAt = this.deps.now()
     return 'studio'
   }
+
+  /** A studio pass is held. A re-sign that comes back guest or not_studio clears it; the loop then signs in again. */
+  hasToken(): boolean { return this.token !== null }
 
   /** Re-sign when the pass is 10 minutes old. A failure keeps the current token until it 401s. */
   async renewIfDue(): Promise<void> {

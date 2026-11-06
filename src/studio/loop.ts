@@ -6,7 +6,7 @@ import { needsFullReread, pollDelayMs, viewOf, type StudioView } from './state'
 
 export type LoopState = { view: StudioView; detail: DesignDetail | null; usage: Usage | null; designs: PublicDesign[]; activeDesignId: string | null }
 
-export type LoopClient = Pick<StudioClient, 'signIn' | 'renewIfDue' | 'usage' | 'designs' | 'design'>
+export type LoopClient = Pick<StudioClient, 'signIn' | 'hasToken' | 'renewIfDue' | 'usage' | 'designs' | 'design'>
 export type LoopClock = { now(): number; onTick(fn: () => void): void }
 
 export interface StudioLoop {
@@ -58,7 +58,8 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
   async function step(): Promise<void> {
     const mine = epoch
     const stale = () => epoch !== mine
-    if (signIn !== 'studio') {
+    // Also when the client lost its pass after a studio sign-in (a re-sign inside it came back guest or not_studio)
+    if (signIn !== 'studio' || !client.hasToken()) {
       signIn = await client.signIn()
       if (signIn !== 'studio') {
         usageResult = null

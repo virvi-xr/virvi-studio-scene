@@ -20,7 +20,9 @@ function fake(opts: { signIn?: SignInResult; designs?: PublicDesign[] } = {}) {
     detail: (id: string) => detailOf(id),
     fail: null as null | string,
     usageResult: ok({ promptsLeft: 5, paused: false } as Usage) as ApiResult<Usage>,
-    async signIn() { calls.push('signIn'); if (c.fail === 'signIn') throw new Error('x'); return c.signInResult },
+    token: false,
+    hasToken() { return c.token },
+    async signIn() { calls.push('signIn'); if (c.fail === 'signIn') throw new Error('x'); c.token = c.signInResult === 'studio'; return c.signInResult },
     async renewIfDue() { calls.push('renewIfDue') },
     async usage() { calls.push('usage'); if (c.fail === 'usage') throw new Error('x'); return c.usageResult },
     async designs() { calls.push('designs'); return ok(c.designList) },
@@ -53,6 +55,17 @@ describe('startStudioLoop', () => {
     expect(loop.state()).toEqual(s)
   })
 
+  it('re-signs when the client lost its token after a studio sign-in (a re-sign came back guest)', async () => {
+    const c = fake()
+    const { frame, clock, updates } = setup(c)
+    await frame()
+    c.calls.length = 0
+    c.token = false // a 401 re-sign inside the client came back guest
+    c.signInResult = 'guest'
+    await frame(clock.t + 30_000)
+    expect(c.calls).toEqual(['signIn'])
+    expect(updates[updates.length - 1].view.stage).toBe('guest')
+  })
   it('polls the design again after pollDelayMs, not before', async () => {
     const c = fake()
     const { frame, clock } = setup(c)
