@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "description": "Virvi Design Studio, a Decentraland SDK7 scene",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "sdk-commands start",
     "build": "sdk-commands build",

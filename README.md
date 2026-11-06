@@ -1,8 +1,8 @@
 # Virvi Design Studio (Decentraland scene)
 
 A standalone Decentraland SDK7 scene (`@dcl/sdk` 7.30.1, one parcel). Each visitor gets their own Virvi mascot and a chat panel; Virvi designs
-wearables, emotes and buildings through Virvi's server (virvi.io). Only server-made preview renders reach the scene (a hologram plane that
-spins 12 frames), plus a "Made with Virvi Design Studio" wall of fame. No model files are ever loaded from the server.
+wearables, emotes and buildings through Virvi's server (virvi.io). Only server-made preview renders reach the scene (a hologram plane whose
+views spin 24–36 frames; the wall's entries spin 12), plus a "Made with Virvi Design Studio" wall of fame. No model files are ever loaded from the server.
 
 ## Commands (Node 22: `source ~/.nvm/nvm.sh && nvm use 22`)
 
@@ -39,7 +39,7 @@ it cannot count entities, so keep an eye on that one by hand.
 - `scene.json` `virvi.apiUrl` (default `https://virvi.io`) is the API base. For local development point it at a local vlm-v2 server,
   `http://localhost:3001`, and **never commit that change**. The studio only opens for you in local preview if you also run Virvi's server on
   your computer; otherwise Virvi says the studio opens in Genesis City.
-- Server setting `STUDIO_SCENE_PARCEL` (see step 1 below) must equal `scene.json` `scene.base` exactly, written as `"x,y"`.
+- Server setting `STUDIO_SCENE_PARCEL` (see step 3 below) must equal `scene.json` `scene.base` exactly, written as `"x,y"`.
   Otherwise Virvi answers "My studio opens in Genesis City". The studio sign-in only works in official Genesis City realms, not in Worlds.
 - Frames are requested as PNG (`FRAME_FORMAT` in `src/studio/frames.ts`). If you confirm in the desktop explorer that WebP shows, switch it to
   `'webp'` to save the server some work (see the spike result below).
