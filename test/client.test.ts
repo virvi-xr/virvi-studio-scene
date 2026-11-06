@@ -47,9 +47,10 @@ describe('signIn', () => {
       expect(plainCalls).toHaveLength(0)
     }
   })
-  it('a failed sign-in call is not_studio', async () => {
-    const { client } = setup({ signed: () => new Error('boom') })
-    expect(await client.signIn()).toBe('not_studio')
+  it('a thrown fetch or a non-2xx is unavailable, never not_studio', async () => {
+    expect(await setup({ signed: () => new Error('boom') }).client.signIn()).toBe('unavailable')
+    expect(await setup({ signed: () => res(503, { verified: true, accessToken: 'x' }) }).client.signIn()).toBe('unavailable')
+    expect(await setup({ signed: () => res(200, { verified: true, accessToken: 'x' }) }).client.signIn()).toBe('not_studio')
   })
 })
 
@@ -112,6 +113,12 @@ describe('401 renewal', () => {
     await client.signIn()
     await client.prompt('d1', { text: 'hi' })
     expect(plainCalls.filter((c) => c.url.endsWith('/prompts') && c.init.method === 'POST')).toHaveLength(2)
+  })
+  it('a failed re-sign returns the 401 without retrying', async () => {
+    const { client, plainCalls } = setup({ signed: (n) => (n === 1 ? res(200, STUDIO) : res(503, {})), plain: () => res(401, { code: 'expired' }) })
+    await client.signIn()
+    expect(await client.get('/x')).toEqual({ ok: false, status: 401, body: { code: 'expired' } })
+    expect(plainCalls).toHaveLength(1)
   })
   it('a re-sign that comes back guest clears the token', async () => {
     const { client, plainCalls } = setup({
@@ -197,6 +204,12 @@ describe('typed helpers', () => {
     await client.signIn()
     await client.createDesign('emote')
     expect(JSON.parse(plainCalls[0].init.body!)).toEqual({ kind: 'emote', agent: 'codex' })
+  })
+  it('wall coerces limit and offset to safe integers', async () => {
+    const { client, plainCalls } = setup()
+    await client.wall(NaN, -3)
+    await client.wall(7.9, 2.5)
+    expect(plainCalls.map((c) => c.url.split('?')[1])).toEqual(['limit=12&offset=0', 'limit=7&offset=2'])
   })
   it('wall is unauthenticated, even when not signed in', async () => {
     const { client, plainCalls } = setup({ plain: () => res(200, { entries: [] }) })

@@ -6,7 +6,7 @@ export type Fetcher = (
   init: { method: string; headers?: Record<string, string>; body?: string },
 ) => Promise<{ status: number; json(): Promise<any> }>
 
-export type SignInResult = 'studio' | 'guest' | 'not_studio'
+export type SignInResult = 'studio' | 'guest' | 'not_studio' | 'unavailable'
 
 export type ApiResult<T> =
   | { ok: true; status: number; body: T }
@@ -46,9 +46,9 @@ export class StudioClient {
         body: JSON.stringify({ user: { displayName: this.deps.displayName() } }),
       })
       data = await readBody(r)
-      if (r.status < 200 || r.status >= 300) return 'not_studio'
+      if (r.status < 200 || r.status >= 300) return 'unavailable'
     } catch {
-      return 'not_studio' // keeps whatever token we have
+      return 'unavailable' // keeps whatever token we have
     }
     if (data.verified !== true) { this.token = null; return 'guest' }
     if (data.studio !== true || typeof data.accessToken !== 'string') { this.token = null; return 'not_studio' }
@@ -74,7 +74,8 @@ export class StudioClient {
     if (first.status !== 401) return first
     // The pass is gone. If another request already renewed it, just retry; otherwise re-sign (shared) once.
     if (this.token === used) await this.signIn()
-    if (!this.token) return NOT_SIGNED_IN
+    // No new token (re-sign failed or came back non-studio): the 401 stands, no retry with the rejected one.
+    if (!this.token || this.token === used) return first
     return this.send<T>(method, path, this.token, body)
   }
 
@@ -123,7 +124,7 @@ export class StudioClient {
   }
   /** The public wall: no pass, no sign-in needed. */
   wall(limit: number, offset: number) {
-    return this.call<{ entries: WallEntry[] }>(this.deps.plain, 'GET', `/api/studio/wall?limit=${Number(limit)}&offset=${Number(offset)}`, {})
+    return this.call<{ entries: WallEntry[] }>(this.deps.plain, 'GET', `/api/studio/wall?limit=${whole(limit, 12)}&offset=${whole(offset, 0)}`, {})
   }
 }
 
@@ -136,4 +137,9 @@ async function readBody(r: { json(): Promise<any> }): Promise<any> {
   } catch {
     return {}
   }
+}
+
+/** A non-negative integer, or the fallback for NaN, negatives and non-numbers. */
+function whole(n: number, fallback: number): number {
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback
 }
