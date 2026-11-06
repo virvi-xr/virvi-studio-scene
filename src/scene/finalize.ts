@@ -78,11 +78,14 @@ export function createFinalize(rig: Entity, half: number, deps: FinalizeDeps) {
   async function fetchQuote(designId: string, key: string) {
     quoteKey = key
     let next: string | null = null
+    let failed = false
     try {
       const r = await deps.client.finalizeQuote(designId)
       if (r.ok) next = priceLabel(r.body)
-    } catch { /* no button until the next revision */ }
+      else failed = true
+    } catch { failed = true }
     if (quoteKey !== key) return
+    if (failed) quoteKey = null // the next poll asks again
     label = next
     deps.redraw()
   }
@@ -93,7 +96,7 @@ export function createFinalize(rig: Entity, half: number, deps: FinalizeDeps) {
       const detail = s.detail
       if (watching) {
         const settled = !!detail && detail.design.id === watch.designId && watch.settled(detail)
-        if (settled || !watch.isOpen(deps.now())) {
+        if (settled || !watch.isOpen(deps.now()) || s.activeDesignId !== watch.designId) {
           watching = false
           watch.close()
           deps.loop()?.setCheckoutOpen(false)

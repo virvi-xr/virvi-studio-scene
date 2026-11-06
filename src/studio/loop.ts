@@ -17,6 +17,8 @@ export interface StudioLoop {
   refresh(opts?: { full?: boolean }): void
   /** A checkout is open on the website: poll every 5 s. */
   setCheckoutOpen(open: boolean): void
+  /** A top-up checkout is open: poll every 5 s and re-read usage on each poll. */
+  watchUsage(open: boolean): void
   /** Resolves when the poll in flight (if any) is done. */
   settled(): Promise<void>
 }
@@ -38,6 +40,7 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
   let needUsage = false
   let lastFullAt = 0
   let checkoutOpen = false
+  let usageWatch = false
   let nextAt = 0
   let inFlight: Promise<void> | null = null
   let epoch = 0 // bumped by select: a step that started before it drops what it read
@@ -71,7 +74,7 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
     }
 
     const full = needFull || needsFullReread(lastFullAt, clock.now())
-    if (full || needUsage) {
+    if (full || needUsage || usageWatch) {
       usageResult = await client.usage()
       needUsage = false
       if (!usageResult.ok) {
@@ -115,7 +118,7 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
       if (full) { lastFullAt = clock.now(); needFull = false }
     }
     publish()
-    nextAt = needUsage ? clock.now() : clock.now() + pollDelayMs(state().view, detail, checkoutOpen)
+    nextAt = needUsage ? clock.now() : clock.now() + pollDelayMs(state().view, detail, checkoutOpen || usageWatch)
   }
 
   clock.onTick(() => {
@@ -134,6 +137,7 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
     select(id) { epoch++; activeDesignId = id; picked = id !== null; detail = null; nextAt = 0; again = true; if (id === null) needFull = true },
     refresh(opts) { if (opts?.full) needFull = true; nextAt = 0; again = true },
     setCheckoutOpen(open) { checkoutOpen = open; if (open) nextAt = Math.min(nextAt, clock.now() + 5000) },
+    watchUsage(open) { usageWatch = open; if (open) nextAt = Math.min(nextAt, clock.now() + 5000) },
     settled: () => inFlight ?? Promise.resolve(),
   }
 }

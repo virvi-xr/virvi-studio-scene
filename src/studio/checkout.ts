@@ -1,5 +1,5 @@
 // Finalizing and paying: the price on the button, the website's checkout paths, and knowing when a payment landed. Pure.
-import type { DesignDetail, FinalizeQuote } from '../api/types'
+import type { DesignDetail, FinalizeQuote, Usage } from '../api/types'
 import type { StudioView } from './state'
 
 export const CHECKOUT_MS = 15 * 60_000
@@ -58,4 +58,28 @@ export function wallToggle(detail: DesignDetail, view: StudioView['stage']): Wal
   if (view !== 'finalized') return null
   if (detail.wall?.hidden) return { label: 'Hidden by Virvi', on: false, toggle: false }
   return { label: 'Show it on the wall', on: !!detail.wall?.shown, toggle: true }
+}
+
+/** Did a top-up land: any of the prompt counts rose above what they were when the link opened. */
+export function topUpLanded(before: Usage, now: Usage): boolean {
+  return now.promptsLeft > before.promptsLeft || now.credits > before.credits || now.giftedPrompts > before.giftedPrompts
+}
+
+/** A top-up checkout open on the website: the usage is re-read every 5 s until it rises or 15 min pass. */
+export class TopUpWatch {
+  private openAt: number | null = null
+  private before: Usage | null = null
+
+  open(at: number, usage: Usage | null) { this.openAt = at; this.before = usage }
+  get active(): boolean { return this.openAt !== null }
+  close() { this.openAt = null; this.before = null }
+
+  /** 'done' once it landed or timed out (the caller closes the watch); the first usage seen is the baseline if none was known. */
+  check(usage: Usage | null, now: number): 'waiting' | 'done' {
+    if (this.openAt === null) return 'done'
+    if (now - this.openAt >= CHECKOUT_MS) return 'done'
+    if (!usage) return 'waiting'
+    if (!this.before) { this.before = usage; return 'waiting' }
+    return topUpLanded(this.before, usage) ? 'done' : 'waiting'
+  }
 }

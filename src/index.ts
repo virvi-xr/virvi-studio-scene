@@ -13,7 +13,7 @@ import { createVirvi } from './scene/virvi'
 import { createHologram } from './scene/hologram'
 import { Director } from './studio/director'
 import { startStudioLoop, type StudioLoop } from './studio/loop'
-import { CHECKOUT_FAILED_LINE, topupNext } from './studio/checkout'
+import { CHECKOUT_FAILED_LINE, TopUpWatch, topupNext } from './studio/checkout'
 import { mountPanel, openPanel, updatePanel } from './ui/panel'
 
 /** Signed fetch for the scene: keeps the real status (a non-2xx is not turned into a 200). */
@@ -51,22 +51,31 @@ export async function main() {
   const director = new Director()
   const virvi = createVirvi(layout.virvi, openPanel)
   let loop: StudioLoop | null = null
+  const topWatch = new TopUpWatch()
   const hologram = createHologram(layout.hologram, { client, webOrigin: config.webOrigin, refresh: () => loop?.refresh(), openUrl, loop: () => loop, say: virvi.say })
 
   loop = startStudioLoop(client, (state) => {
     const d = director.update(state, Date.now())
     virvi.apply(d)
     hologram.update(state)
+    if (topWatch.active && topWatch.check(state.usage, Date.now()) === 'done') { topWatch.close(); loop?.watchUsage(false) }
     updatePanel(state, d.mood.line)
   }, { now: () => Date.now(), onTick: (fn) => engine.addSystem(() => fn()) })
 
+  let toppingUp = false
   const topUp = async () => {
+    if (toppingUp) return
+    toppingUp = true
     try {
       const url = await client.checkoutUrl(topupNext(1))
-      if (url) openUrl(url)
-      else virvi.say(CHECKOUT_FAILED_LINE)
+      if (!url) return virvi.say(CHECKOUT_FAILED_LINE)
+      openUrl(url)
+      topWatch.open(Date.now(), loop?.state().usage ?? null)
+      loop?.watchUsage(true)
     } catch {
       virvi.say(CHECKOUT_FAILED_LINE)
+    } finally {
+      toppingUp = false
     }
   }
   mountPanel({ client, loop, onTopUp: () => void topUp() })

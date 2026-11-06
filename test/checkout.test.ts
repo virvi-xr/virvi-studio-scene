@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { CheckoutWatch, CHECKOUT_MS, checkoutNext, priceLabel, topupNext, WALL_NOT_FINALIZED, wallToggle } from '../src/studio/checkout'
+import { TopUpWatch, topUpLanded, CheckoutWatch, CHECKOUT_MS, checkoutNext, priceLabel, topupNext, WALL_NOT_FINALIZED, wallToggle } from '../src/studio/checkout'
 import { handoffUrlFor } from '../src/lib/urls'
 import type { DesignDetail, FinalizeQuote } from '../src/api/types'
 
@@ -73,4 +73,27 @@ describe('wallToggle', () => {
     expect(wallToggle(detail(fin, { shown: true, hidden: true }), 'finalized')).toEqual({ label: 'Hidden by Virvi', on: false, toggle: false })
   })
   it('has the not-finalized copy', () => expect(WALL_NOT_FINALIZED).toBe('Finalize this design to show it on the wall.'))
+})
+
+describe('TopUpWatch', () => {
+  const u = (o: any = {}) => ({ promptsLeft: 0, credits: 0, giftedPrompts: 0, ...o }) as any
+  it('waits until a count rises', () => {
+    const w = new TopUpWatch()
+    w.open(0, u())
+    expect(w.check(u(), 5000)).toBe('waiting')
+    expect(w.check(u({ promptsLeft: 10 }), 10000)).toBe('done')
+    const g = new TopUpWatch(); g.open(0, u())
+    expect(g.check(u({ giftedPrompts: 1 }), 5000)).toBe('done')
+    expect(topUpLanded(u({ credits: 1 }), u({ credits: 2 }))).toBe(true)
+  })
+  it('times out after 15 minutes', () => {
+    const w = new TopUpWatch(); w.open(0, u())
+    expect(w.check(u(), CHECKOUT_MS - 1)).toBe('waiting')
+    expect(w.check(u(), CHECKOUT_MS)).toBe('done')
+  })
+  it('takes the first usage as the baseline when none was known', () => {
+    const w = new TopUpWatch(); w.open(0, null)
+    expect(w.check(u(), 1)).toBe('waiting')
+    expect(w.check(u({ promptsLeft: 3 }), 2)).toBe('done')
+  })
 })

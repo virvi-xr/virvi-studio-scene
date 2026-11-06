@@ -20,3 +20,8 @@ in-world, signed in with a wallet, against a server with test payments.
 
 ## Top up
 - [ ] When out of prompts, the panel's "Top up" button opens the website top-up checkout; a failure gives Virvi's checkout-link line.
+
+## Top-up landing (round 1)
+- [ ] After paying a top-up, the panel's prompt count rises within about 5 s of the payment landing, without reopening the panel; polling returns to 30 s after.
+- [ ] Double-clicking Top up opens one link only.
+- [ ] Switching to another design while a design checkout is open stops the 5 s polling.

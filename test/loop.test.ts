@@ -283,3 +283,24 @@ describe('startStudioLoop', () => {
 })
 
 const design0 = () => design('only', '2026-05-01')
+
+describe('watchUsage', () => {
+  it('re-reads usage every 5 s while watched, and stops when cleared', async () => {
+    const c = fake()
+    const { frame, clock, loop } = setup(c)
+    await frame()
+    c.calls.length = 0
+    loop.watchUsage(true)
+    await frame(clock.t + 5_000)
+    expect(c.calls).toContain('usage')
+    c.calls.length = 0
+    await frame(clock.t + 5_000)
+    expect(c.calls).toContain('usage')
+    loop.watchUsage(false)
+    c.calls.length = 0
+    await frame(clock.t + 5_000) // the delay set while watched was 5 s; this poll is the last one
+    c.calls.length = 0
+    await frame(clock.t + 5_000)
+    expect(c.calls).toEqual([])
+  })
+})
