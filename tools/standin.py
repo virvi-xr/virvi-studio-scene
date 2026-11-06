@@ -418,7 +418,9 @@ def body_actions(arm_ob):
 
 
 def face_actions(quads):
-    for i, name in enumerate(FACES):
+    # The exporter reads the rest pose from the NLA evaluation, where the last track wins,
+    # so face_happy goes last: the exported rest state is happy = 1, the other 11 = 0.
+    for name in [f for f in FACES if f != "happy"] + ["happy"]:
         for q in quads:
             act = bpy.data.actions.new(f"fx_{name}_{q.name}")
             act.use_fake_user = True

@@ -14,6 +14,10 @@ describe('readConfig', () => {
     const metadata = JSON.stringify({ virvi: { apiUrl: 'http://localhost:3001' } })
     expect(readConfig({ metadata })).toEqual({ apiUrl: 'http://localhost:3001', webOrigin: 'http://localhost:3000' })
   })
+  it('strips trailing slashes from apiUrl', () => {
+    expect(readConfig({ metadata: JSON.stringify({ virvi: { apiUrl: 'https://virvi.io/' } }) })).toEqual(DEFAULTS)
+    expect(readConfig({ metadata: JSON.stringify({ virvi: { apiUrl: 'http://localhost:3001//' } }) }).apiUrl).toBe('http://localhost:3001')
+  })
   it('falls back to defaults on malformed JSON', () => {
     expect(readConfig({ metadata: '{nope' })).toEqual(DEFAULTS)
   })
