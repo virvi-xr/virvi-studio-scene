@@ -20,15 +20,14 @@ export function viewOf(input: { signIn: SignInResult | null; usage: ApiResult<Us
   if (usage.body.paused) return { stage: 'resting' }
   if (detail === null) return { stage: 'no_design' }
 
-  const revised = detail.pieces.filter((p) => p.revision)
-  if (revised.length > 0 && revised.every((p) => p.finalized.some((f) => f.revision === p.revision!.number && f.status === 'ready'))) {
-    return { stage: 'finalized' }
-  }
-
+  // A prompt in flight comes first: revising a finalized design shows the build, not the finalized stage
   const job = detail.activeJob
   if (job && job.type === 'prompt') {
     return job.phase === null ? { stage: 'thinking' } : { stage: 'building', phase: job.phase, progress: job.progress }
   }
+
+  const revised = detail.pieces.filter((p) => p.revision)
+  if (isFinalized(detail)) return { stage: 'finalized' }
 
   switch (detail.lastPrompt?.outcome) {
     case 'needs_input':
@@ -44,6 +43,12 @@ export function viewOf(input: { signIn: SignInResult | null; usage: ApiResult<Us
 
   if (revised.some((p) => p.revision!.checker?.pass === false)) return { stage: 'failed', retry: 'fix_checks' }
   return revised.length > 0 ? { stage: 'ready' } : { stage: 'no_design' }
+}
+
+/** Every piece with a revision has that revision's package ready. */
+export function isFinalized(detail: DesignDetail): boolean {
+  const revised = detail.pieces.filter((p) => p.revision)
+  return revised.length > 0 && revised.every((p) => p.finalized.some((f) => f.revision === p.revision!.number && f.status === 'ready'))
 }
 
 function newestAgentHasProposal(messages: Message[]): boolean {

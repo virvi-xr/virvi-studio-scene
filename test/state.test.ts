@@ -54,6 +54,13 @@ describe('viewOf design', () => {
     expect(view(detail({ activeJob: job({ status: 'taken', phase: 'building', progress: ['a', 'b'] }) }))).toEqual({ stage: 'building', phase: 'building', progress: ['a', 'b'] })
     expect(view(detail({ activeJob: job({ status: 'taken', phase: 'planning' }) })).stage).toBe('building')
   })
+  it('revising a finalized design shows the build, not the finalized stage', () => {
+    const ready = { revision: 2, kind: 'first', status: 'ready', amountCents: 0, paidAt: null }
+    const fin = [piece('hat', 2, { finalized: [ready] })]
+    expect(view(detail({ pieces: fin, activeJob: job() }))).toEqual({ stage: 'thinking' })
+    expect(view(detail({ pieces: fin, activeJob: job({ status: 'taken', phase: 'building', progress: ['a'] }) }))).toEqual({ stage: 'building', phase: 'building', progress: ['a'] })
+    expect(view(detail({ pieces: fin, activeJob: job({ type: 'render' }) }))).toEqual({ stage: 'finalized' })
+  })
   it('render and finalize jobs do not change the stage', () => {
     expect(view(detail({ activeJob: job({ type: 'render' }) })).stage).toBe('ready')
     expect(view(detail({ activeJob: job({ type: 'finalize' }) })).stage).toBe('ready')
