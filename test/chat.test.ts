@@ -1,0 +1,88 @@
+import { describe, it, expect } from 'vitest'
+import { cut, messageText, promptsLine, outOfPrompts, switcherDesigns, proposalSlots, toggleSlot, promptBody, retryAction, KIND_CHOICES, MAX_PROMPT } from '../src/studio/chat'
+import type { Message, PublicDesign, Usage } from '../src/api/types'
+
+const msg = (role: Message['role'], text: string, proposal: Message['proposal'] = null): Message =>
+  ({ id: text, role, agent: null, text, proposal, jobId: null, createdAt: '' })
+const design = (id: string, createdAt: string, archivedAt: string | null = null): PublicDesign =>
+  ({ id, name: id, kind: 'wearable', agent: 'codex', status: 'idle', archivedAt, lastJobAt: null, finalizedAt: null, createdAt })
+
+describe('cut and messageText', () => {
+  it('cuts to 600 characters with an ellipsis', () => {
+    const t = cut('a'.repeat(700), 600)
+    expect(t).toHaveLength(600)
+    expect(t.endsWith('…')).toBe(true)
+    expect(cut('short', 600)).toBe('short')
+    expect(cut('a'.repeat(600), 600)).toBe('a'.repeat(600))
+  })
+  it('agent text goes through plainText; everyone is cut to 600', () => {
+    expect(messageText(msg('agent', '**Bold** and `code`'))).toBe('Bold and code')
+    expect(messageText(msg('user', '**kept**'))).toBe('**kept**')
+    expect(messageText(msg('agent', 'x'.repeat(900)))).toHaveLength(600)
+  })
+})
+
+describe('prompts', () => {
+  it('the prompts line', () => {
+    expect(promptsLine({ promptsLeft: 7 } as Usage)).toBe('7 prompts left today')
+    expect(promptsLine(null)).toBe('')
+  })
+  it('out of prompts at zero', () => {
+    expect(outOfPrompts({ promptsLeft: 0 } as Usage)).toBe(true)
+    expect(outOfPrompts({ promptsLeft: 1 } as Usage)).toBe(false)
+    expect(outOfPrompts(null)).toBe(false)
+  })
+  it('a prompt is 1-4000 characters, trimmed; slots ride along when given', () => {
+    expect(MAX_PROMPT).toBe(4000)
+    expect(promptBody('  a hat  ', null)).toEqual({ text: 'a hat' })
+    expect(promptBody('a hat', ['hat', 'feet'])).toEqual({ text: 'a hat', selectedSlots: ['hat', 'feet'] })
+    expect(promptBody('   ', null)).toBeNull()
+    expect(promptBody('x'.repeat(4001), null)).toBeNull()
+    expect(promptBody('x'.repeat(4000), null)).toEqual({ text: 'x'.repeat(4000) })
+  })
+  it('an empty slot pick sends no slots', () => {
+    expect(promptBody('ok', [])).toEqual({ text: 'ok' })
+  })
+})
+
+describe('switcherDesigns', () => {
+  it('open (non-archived) designs, newest first', () => {
+    const list = switcherDesigns([design('a', '2026-01-01'), design('b', '2026-03-01'), design('c', '2026-02-01', '2026-02-02')])
+    expect(list.map((d) => d.id)).toEqual(['b', 'a'])
+  })
+})
+
+describe('proposal slots', () => {
+  const proposal = { slots: [{ category: 'hat', recommended: true }, { category: 'feet', recommended: false }, { category: 'upper_body', recommended: true }] }
+  it('the newest agent message proposal, with the recommended ones ticked', () => {
+    const p = proposalSlots([msg('agent', 'old', proposal), msg('user', 'q'), msg('agent', 'new', proposal)])
+    expect(p).toEqual({ messageId: 'new', slots: proposal.slots, ticked: ['hat', 'upper_body'] })
+  })
+  it('none when the newest agent message has no proposal', () => {
+    expect(proposalSlots([msg('agent', 'a', proposal), msg('agent', 'b')])).toBeNull()
+    expect(proposalSlots([])).toBeNull()
+  })
+  it('toggleSlot adds and removes', () => {
+    expect(toggleSlot(['hat'], 'feet')).toEqual(['hat', 'feet'])
+    expect(toggleSlot(['hat', 'feet'], 'hat')).toEqual(['feet'])
+  })
+})
+
+describe('retryAction', () => {
+  const messages = [msg('user', 'first'), msg('agent', 'a'), msg('user', 'make it red'), msg('agent', 'b')]
+  it('Try again re-sends the last prompt', () => {
+    expect(retryAction('resend', messages)).toEqual({ label: 'Try again', body: { text: 'make it red' } })
+    expect(retryAction('resend', [])).toBeNull()
+  })
+  it('Keep going and Fix it are free', () => {
+    expect(retryAction('continue', messages)).toEqual({ label: 'Keep going', body: { continue: true } })
+    expect(retryAction('fix_checks', messages)).toEqual({ label: 'Fix it', body: { fixChecks: true } })
+    expect(retryAction(null, messages)).toBeNull()
+  })
+})
+
+describe('KIND_CHOICES', () => {
+  it('copies the website kinds', () => {
+    expect(KIND_CHOICES).toEqual([['wearable', 'Wearable'], ['emote', 'Emote'], ['scene', 'Building or furniture']])
+  })
+})
