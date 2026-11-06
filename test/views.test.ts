@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { askKeyFor, checkUi, FIXING_TEXT, fixesLeftText, viewChoices, viewStatus, ViewAsks, WAIT_TO_REPORT, type ViewChoice } from '../src/studio/views'
+import { askKeyFor, checkUi, FIXING_TEXT, fixesLeftText, viewChoices, viewStatus, ViewAsks, SET_URLS_MAX_AGE_MS, WAIT_TO_REPORT, type ViewChoice } from '../src/studio/views'
 import type { DesignDetail, Piece, StudioKind, View } from '../src/api/types'
 
 const piece = (category: string, renders: Record<string, View> = {}): Piece => ({
@@ -133,7 +133,7 @@ describe('askKeyFor', () => {
 })
 
 describe('ViewAsks', () => {
-  const opts = { building: false, retry: false, haveUrls: null }
+  const opts = { building: false, retry: false, haveUrls: null, now: 0 }
   const d = detail('wearable', [piece('hat')])
   const [inspect] = viewChoices(d, 'hat')
   const wave = viewChoices(d, 'hat')[3]
@@ -163,7 +163,7 @@ describe('ViewAsks', () => {
   it("a ready set view's urls: fetched once, not when held, again after a failure on the next poll or a pick", () => {
     const ready = detail('wearable', [piece('hat')], { 'walk-male-default-wave': { status: 'ready', frames: 36, fps: 24, renderedAt: 't' } })
     const asks = new ViewAsks()
-    expect(asks.next(ready, wave, 'hat', { ...opts, haveUrls: 'r1/walk-male-default-wave/t' })).toBeNull()
+    expect(asks.next(ready, wave, 'hat', { ...opts, haveUrls: { id: 'r1/walk-male-default-wave/t', at: 0 } })).toBeNull()
     const key = asks.next(ready, wave, 'hat', opts)
     expect(key).toBe('urls/r1/walk-male-default-wave/t')
     expect(asks.next(ready, wave, 'hat', opts)).toBeNull()
@@ -173,6 +173,23 @@ describe('ViewAsks', () => {
     expect(asks.next(ready, wave, 'hat', opts)).toBe(key)
     asks.failed(key!)
     expect(asks.next(ready, wave, 'hat', { ...opts, retry: true })).toBe(key)
+  })
+  it("held set-view urls are fetched again once they're 45 minutes old, once per held copy", () => {
+    const ready = detail('wearable', [piece('hat')], { 'walk-male-default-wave': { status: 'ready', frames: 36, fps: 24, renderedAt: 't' } })
+    const id = 'r1/walk-male-default-wave/t'
+    const asks = new ViewAsks()
+    const held = { id, at: 1_000 }
+    expect(asks.next(ready, wave, 'hat', { ...opts, haveUrls: held, now: 1_000 + SET_URLS_MAX_AGE_MS - 1 })).toBeNull()
+    const key = asks.next(ready, wave, 'hat', { ...opts, haveUrls: held, now: 1_000 + SET_URLS_MAX_AGE_MS })
+    expect(key).toBe(`urls/${id}@1000`)
+    expect(asks.next(ready, wave, 'hat', { ...opts, haveUrls: held, now: 1_000 + SET_URLS_MAX_AGE_MS + 5 })).toBeNull() // asked: no loop
+    asks.failed(key!)
+    asks.polled()
+    expect(asks.next(ready, wave, 'hat', { ...opts, haveUrls: held, now: 1_000 + SET_URLS_MAX_AGE_MS + 10 })).toBe(key) // retried after a poll
+    const renewed = { id, at: 1_000 + SET_URLS_MAX_AGE_MS + 20 }
+    expect(asks.next(ready, wave, 'hat', { ...opts, haveUrls: renewed, now: renewed.at + 1 })).toBeNull()
+    expect(asks.next(ready, wave, 'hat', { ...opts, haveUrls: renewed, now: renewed.at + SET_URLS_MAX_AGE_MS })).toBe(`urls/${id}@${renewed.at}`)
+    expect(SET_URLS_MAX_AGE_MS).toBe(45 * 60_000)
   })
   it('a failed render request is not retried on a poll', () => {
     const asks = new ViewAsks()

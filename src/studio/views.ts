@@ -81,6 +81,18 @@ export function askKeyFor(detail: DesignDetail, choice: ViewChoice, pieceCategor
   return `piece/${detail.design.id}/${pieceCategory}/${choice.key}/${revision}`
 }
 
+/** Set-view urls are signed for an hour: the hologram fetches them again once the copy it holds is this old. */
+export const SET_URLS_MAX_AGE_MS = 45 * 60_000
+
+/**
+ * The key to fetch a ready set view's urls under, or null when the held copy is for this render and still fresh.
+ * A stale copy gets its own key (by when it was fetched), so it is asked for once, not on every redraw.
+ */
+export function setUrlsKey(id: string, have: { id: string; at: number } | null, now: number): string | null {
+  if (have?.id !== id) return `urls/${id}`
+  return now - have.at < SET_URLS_MAX_AGE_MS ? null : `urls/${id}@${have.at}`
+}
+
 /**
  * What the hologram should POST for the view on screen, once per render: a missing view's request, or a ready set
  * view's urls. A failed view is asked for again only when picked again; a failed urls fetch on the next poll or pick.
@@ -90,12 +102,16 @@ export class ViewAsks {
   private failedUrls = new Set<string>()
 
   /** The key to ask under (now marked as asked), or null when there is nothing to ask. */
-  next(detail: DesignDetail, choice: ViewChoice, pieceCategory: string, opts: { building: boolean; retry: boolean; haveUrls: string | null }): string | null {
+  next(
+    detail: DesignDetail, choice: ViewChoice, pieceCategory: string,
+    opts: { building: boolean; retry: boolean; haveUrls: { id: string; at: number } | null; now: number },
+  ): string | null {
     const s = viewStatus(detail, choice, pieceCategory)
     let key: string
     if (s.state === 'fetch_urls') {
-      if (opts.haveUrls === s.id) return null
-      key = `urls/${s.id}`
+      const k = setUrlsKey(s.id, opts.haveUrls, opts.now)
+      if (k === null) return null
+      key = k
     } else if (!opts.building && (s.state === 'missing' || (s.state === 'failed' && opts.retry))) {
       key = askKeyFor(detail, choice, pieceCategory)
     } else return null

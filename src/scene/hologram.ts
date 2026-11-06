@@ -62,7 +62,7 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
   let urls: string[] = []
   let shownSrc: string | null = null
   let note: string | null = null // a refusal or failure, until the next pick
-  let setUrls: { id: string; urls: string[] } | null = null
+  let setUrls: { id: string; urls: string[]; at: number } | null = null // `at`: when fetched (they're signed for an hour)
   let retry: string | null = null
   const asks = new ViewAsks()
   const busy = new Set<string>()
@@ -85,7 +85,7 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
       const r = choice.request.route === 'renders' ? await deps.client.renders(id, choice.request.body) : await deps.client.setRenders(id, choice.request.body)
       if (r.ok && r.body?.status === 'ready' && Array.isArray(r.body.urls) && choice.request.route === 'set-renders' && state?.detail) {
         const s = viewStatus(state.detail, choice, category ?? '')
-        if (s.state === 'fetch_urls') setUrls = { id: s.id, urls: r.body.urls }
+        if (s.state === 'fetch_urls') setUrls = { id: s.id, urls: r.body.urls, at: Date.now() }
       }
       // A urls fetch that comes back without urls (the view moved on) counts as failed, so it is tried again
       ok = r.ok && (!key.startsWith('urls/') || Array.isArray(r.body?.urls))
@@ -276,7 +276,7 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     let next: string[] = urls
     if (detail && c) {
       const s = viewStatus(detail, c, category ?? '')
-      const key = busy.has(c.key) ? null : asks.next(detail, c, category ?? '', { building, retry: retry === c.key, haveUrls: setUrls?.id ?? null })
+      const key = busy.has(c.key) ? null : asks.next(detail, c, category ?? '', { building, retry: retry === c.key, haveUrls: setUrls, now: Date.now() })
       if (retry === c.key) retry = null
       if (key) void ask(c, key)
       if (s.state === 'ready') next = s.urls
