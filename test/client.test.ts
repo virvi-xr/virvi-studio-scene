@@ -1,0 +1,218 @@
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { StudioClient, type Fetcher } from '../src/api/client'
+
+type Call = { url: string; init: { method: string; headers?: Record<string, string>; body?: string } }
+const res = (status: number, body?: unknown) => ({ status, json: async () => { if (body === undefined) throw new Error('no body'); return body } })
+const STUDIO = { studio: true, verified: true, accessToken: 'tok-1', user: { id: 'u' } }
+
+function setup(opts: { signed?: (n: number) => any; plain?: (c: Call, n: number) => any } = {}) {
+  const signedCalls: Call[] = []
+  const plainCalls: Call[] = []
+  let t = 0
+  const signed: Fetcher = async (url, init) => {
+    signedCalls.push({ url, init })
+    const r = (opts.signed ?? ((n) => res(200, { ...STUDIO, accessToken: `tok-${n}` })))(signedCalls.length)
+    if (r instanceof Error) throw r
+    return r
+  }
+  const plain: Fetcher = async (url, init) => {
+    const c = { url, init }
+    plainCalls.push(c)
+    const r = (opts.plain ?? (() => res(200, { fine: true })))(c, plainCalls.length)
+    if (r instanceof Error) throw r
+    return r
+  }
+  const client = new StudioClient('https://api.virvi.io', { signed, plain, now: () => t, displayName: () => 'Zed' })
+  return { client, signedCalls, plainCalls, advance: (ms: number) => { t += ms } }
+}
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('signIn', () => {
+  it('posts the display name through signed and stores a studio token', async () => {
+    const { client, signedCalls, plainCalls } = setup()
+    expect(await client.signIn()).toBe('studio')
+    expect(signedCalls[0].url).toBe('https://api.virvi.io/api/auth/platform')
+    expect(signedCalls[0].init.method).toBe('POST')
+    expect(signedCalls[0].init.headers?.['content-type']).toBe('application/json')
+    expect(JSON.parse(signedCalls[0].init.body!)).toEqual({ user: { displayName: 'Zed' } })
+    await client.get('/api/studio/usage')
+    expect(plainCalls[0].init.headers?.authorization ?? plainCalls[0].init.headers?.Authorization).toBe('Bearer tok-1')
+  })
+  it('guest and not_studio store no token', async () => {
+    for (const [body, want] of [[{ verified: false, accessToken: 'g' }, 'guest'], [{ verified: true, accessToken: 'n' }, 'not_studio']] as const) {
+      const { client, plainCalls } = setup({ signed: () => res(200, body) })
+      expect(await client.signIn()).toBe(want)
+      expect(await client.get('/x')).toEqual({ ok: false, status: 0, body: { code: 'not_signed_in' } })
+      expect(plainCalls).toHaveLength(0)
+    }
+  })
+  it('a failed sign-in call is not_studio', async () => {
+    const { client } = setup({ signed: () => new Error('boom') })
+    expect(await client.signIn()).toBe('not_studio')
+  })
+})
+
+describe('requests', () => {
+  it('no studio calls before sign-in', async () => {
+    const { client, plainCalls } = setup()
+    for (const r of [await client.get('/a'), await client.post('/a', {}), await client.put('/a', {}), await client.usage()]) {
+      expect(r).toEqual({ ok: false, status: 0, body: { code: 'not_signed_in' } })
+    }
+    expect(plainCalls).toHaveLength(0)
+  })
+  it('sends JSON bodies, and treats an empty body as {}', async () => {
+    const { client, plainCalls } = setup({ plain: () => res(204) })
+    await client.signIn()
+    const r = await client.post('/api/studio/x', { a: 1 })
+    expect(r).toEqual({ ok: true, status: 204, body: {} })
+    expect(plainCalls[0].init.method).toBe('POST')
+    expect(plainCalls[0].init.headers?.['content-type']).toBe('application/json')
+    expect(plainCalls[0].init.body).toBe('{"a":1}')
+  })
+  it('error results carry the server body', async () => {
+    const { client } = setup({ plain: () => res(429, { code: 'out_of_prompts', resetsAt: 'z' }) })
+    await client.signIn()
+    expect(await client.get('/x')).toEqual({ ok: false, status: 429, body: { code: 'out_of_prompts', resetsAt: 'z' } })
+  })
+  it('a thrown fetch is a network failure', async () => {
+    const { client } = setup({ plain: () => new Error('offline') })
+    await client.signIn()
+    expect(await client.get('/x')).toEqual({ ok: false, status: 0, body: { code: 'network' } })
+  })
+})
+
+describe('401 renewal', () => {
+  it('re-signs once and retries once', async () => {
+    const { client, signedCalls, plainCalls } = setup({ plain: (_c, n) => (n === 1 ? res(401, { code: 'x' }) : res(200, { v: 1 })) })
+    await client.signIn()
+    const r = await client.get<any>('/x')
+    expect(r).toEqual({ ok: true, status: 200, body: { v: 1 } })
+    expect(signedCalls).toHaveLength(2)
+    expect(plainCalls).toHaveLength(2)
+    expect(plainCalls[1].init.headers?.authorization ?? plainCalls[1].init.headers?.Authorization).toBe('Bearer tok-2')
+  })
+  it('concurrent 401s share one sign-in', async () => {
+    const { client, signedCalls } = setup({ plain: (c) => (/tok-1/.test(JSON.stringify(c.init.headers)) ? res(401, {}) : res(200, {})) })
+    await client.signIn()
+    const [a, b] = await Promise.all([client.get('/a'), client.get('/b')])
+    expect(a.ok && b.ok).toBe(true)
+    expect(signedCalls).toHaveLength(2)
+  })
+  it('a second 401 is returned, not looped', async () => {
+    const { client, signedCalls, plainCalls } = setup({ plain: () => res(401, { code: 'nope' }) })
+    await client.signIn()
+    const r = await client.get('/x')
+    expect(r).toEqual({ ok: false, status: 401, body: { code: 'nope' } })
+    expect(signedCalls).toHaveLength(2)
+    expect(plainCalls).toHaveLength(2)
+  })
+  it('a prompt that 401s twice is POSTed exactly twice', async () => {
+    const { client, plainCalls } = setup({ plain: () => res(401, {}) })
+    await client.signIn()
+    await client.prompt('d1', { text: 'hi' })
+    expect(plainCalls.filter((c) => c.url.endsWith('/prompts') && c.init.method === 'POST')).toHaveLength(2)
+  })
+  it('a re-sign that comes back guest clears the token', async () => {
+    const { client, plainCalls } = setup({
+      signed: (n) => (n === 1 ? res(200, STUDIO) : res(200, { verified: false })),
+      plain: () => res(401, {}),
+    })
+    await client.signIn()
+    await client.get('/x')
+    expect(plainCalls).toHaveLength(1)
+    expect(await client.get('/y')).toEqual({ ok: false, status: 0, body: { code: 'not_signed_in' } })
+    expect(plainCalls).toHaveLength(1)
+  })
+})
+
+describe('renewIfDue', () => {
+  it('re-signs at 10 minutes, not at 9', async () => {
+    const { client, signedCalls, advance } = setup()
+    await client.signIn()
+    advance(9 * 60_000)
+    await client.renewIfDue()
+    expect(signedCalls).toHaveLength(1)
+    advance(60_000)
+    await client.renewIfDue()
+    expect(signedCalls).toHaveLength(2)
+    advance(9 * 60_000)
+    await client.renewIfDue() // clock restarted at the re-sign
+    expect(signedCalls).toHaveLength(2)
+  })
+  it('keeps the current token when the renewal fails', async () => {
+    const { client, plainCalls, advance } = setup({ signed: (n) => (n === 1 ? res(200, STUDIO) : new Error('x')) })
+    await client.signIn()
+    advance(11 * 60_000)
+    await client.renewIfDue()
+    await client.get('/x')
+    expect(plainCalls).toHaveLength(1)
+  })
+  it('does nothing when never signed in', async () => {
+    const { client, signedCalls } = setup()
+    await client.renewIfDue()
+    expect(signedCalls).toHaveLength(0)
+  })
+})
+
+describe('checkoutUrl', () => {
+  it('hands off then builds the link', async () => {
+    const { client, plainCalls } = setup({ plain: () => res(200, { code: 'abc 1', expiresAt: 'z' }) })
+    await client.signIn()
+    const url = await client.checkoutUrl('/studio/checkout/?design=abc&categories=hat,mask')
+    expect(plainCalls[0].url).toBe('https://api.virvi.io/api/auth/handoff')
+    expect(plainCalls[0].init.body).toBe('{}')
+    expect(url).toBe('https://virvi.io/auth/handoff/#code=abc%201&next=%2Fstudio%2Fcheckout%2F%3Fdesign%3Dabc%26categories%3Dhat%2Cmask')
+  })
+  it('null when the hand-off fails or has no code', async () => {
+    const a = setup({ plain: () => res(500, {}) })
+    await a.client.signIn()
+    expect(await a.client.checkoutUrl('/n')).toBeNull()
+    const b = setup({ plain: () => res(200, {}) })
+    await b.client.signIn()
+    expect(await b.client.checkoutUrl('/n')).toBeNull()
+    expect(await setup().client.checkoutUrl('/n')).toBeNull()
+  })
+})
+
+describe('typed helpers', () => {
+  it('hit the right routes', async () => {
+    const { client, plainCalls } = setup()
+    await client.signIn()
+    await client.usage(); await client.designs(); await client.design('d'); await client.createDesign('scene', 'N')
+    await client.prompt('d', { text: 't' }); await client.renders('d', {}); await client.setRenders('d', {})
+    await client.emoteCheck('d', {}); await client.clipping('d', {}); await client.finalizeQuote('d')
+    await client.finalizeRenders('d'); await client.setWall('d', { shown: true })
+    const seen = plainCalls.map((c) => `${c.init.method} ${c.url.replace('https://api.virvi.io', '')}`)
+    expect(seen).toEqual([
+      'GET /api/studio/usage', 'GET /api/studio/designs', 'GET /api/studio/designs/d', 'POST /api/studio/designs',
+      'POST /api/studio/designs/d/prompts', 'POST /api/studio/designs/d/renders', 'POST /api/studio/designs/d/set-renders',
+      'POST /api/studio/designs/d/emote-checks', 'POST /api/studio/designs/d/clipping', 'GET /api/studio/designs/d/finalize',
+      'POST /api/studio/designs/d/finalize-renders', 'PUT /api/studio/designs/d/wall',
+    ])
+    expect(JSON.parse(plainCalls[3].init.body!)).toEqual({ kind: 'scene', agent: 'codex', name: 'N' })
+  })
+  it('createDesign omits an absent name', async () => {
+    const { client, plainCalls } = setup()
+    await client.signIn()
+    await client.createDesign('emote')
+    expect(JSON.parse(plainCalls[0].init.body!)).toEqual({ kind: 'emote', agent: 'codex' })
+  })
+  it('wall is unauthenticated, even when not signed in', async () => {
+    const { client, plainCalls } = setup({ plain: () => res(200, { entries: [] }) })
+    const r = await client.wall(12, 24)
+    expect(r.ok).toBe(true)
+    expect(plainCalls[0].url).toBe('https://api.virvi.io/api/studio/wall?limit=12&offset=24')
+    expect(JSON.stringify(plainCalls[0].init.headers ?? {}).toLowerCase()).not.toContain('authorization')
+  })
+})
+
+describe('token hygiene', () => {
+  it('never reaches console or a returned value', async () => {
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => vi.spyOn(console, m))
+    const { client } = setup({ plain: (_c, n) => (n === 1 ? res(401, {}) : res(200, { a: 1 })) })
+    const out = [await client.signIn(), await client.get('/x'), await client.checkoutUrl('/n')]
+    expect(JSON.stringify(out)).not.toMatch(/tok-/)
+    for (const s of spies) expect(s).not.toHaveBeenCalled()
+  })
+})
