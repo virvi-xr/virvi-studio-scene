@@ -1,0 +1,27 @@
+{
+  "display": {
+    "title": "Virvi Design Studio",
+    "description": "Chat with your own Virvi and design things together"
+  },
+  "scene": {
+    "parcels": ["0,0"],
+    "base": "0,0"
+  },
+  "main": "bin/index.js",
+  "ecs7": true,
+  "runtimeVersion": "7",
+  "virvi": {
+    "apiUrl": "https://virvi.io"
+  },
+  "spawnPoints": [
+    {
+      "name": "spawn1",
+      "default": true,
+      "position": { "x": 8, "y": 0, "z": 1 },
+      "cameraTarget": { "x": 8, "y": 1.5, "z": 8 }
+    }
+  ],
+  "creator": "",
+  "contact": { "name": "", "email": "" },
+  "tags": []
+}

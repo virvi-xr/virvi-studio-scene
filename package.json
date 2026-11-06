@@ -1,0 +1,17 @@
+{
+  "name": "virvi-studio-scene",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Virvi Design Studio, a Decentraland SDK7 scene",
+  "scripts": {
+    "start": "sdk-commands start",
+    "build": "sdk-commands build",
+    "deploy": "sdk-commands deploy",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@dcl/js-runtime": "7.30.1",
+    "@dcl/sdk": "7.30.1",
+    "vitest": "^3.2.4"
+  }
+}
