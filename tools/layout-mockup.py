@@ -60,6 +60,7 @@ def box(b, m, name):
     o = bpy.context.object
     o.name = name
     o.scale = (b["size"]["x"], b["size"]["z"], b["size"]["y"])
+    o.rotation_euler[2] = math.radians(-b.get("rotationY", 0))  # scene yaw is clockwise from above
     o.data.materials.append(m)
     return o
 
@@ -147,4 +148,4 @@ shoot("spawn", (s["x"], s["z"], 1.6), (math.radians(90), 0, 0))
 # Angled overview: high, behind-left of the entrance, looking at the middle of the parcel
 shoot("top", (-7, -8, 17), look_at((-7, -8, 17), (8, 8, 0.5)), fov=60)
 # Beside the pedestal: 3.5 m in front of it on the entrance side, eye height, looking at the hologram
-shoot("pedestal", (8, 4.5, 1.6), look_at((8, 4.5, 1.6), (8, 8, 1.3)), fov=75)
+shoot("pedestal", (5.9, 4.5, 1.6), look_at((5.9, 4.5, 1.6), (5, 8, 1.3)), fov=75)

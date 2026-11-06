@@ -76,7 +76,7 @@
   },
   "pedestal": {
     "position": {
-      "x": 8,
+      "x": 5,
       "y": 0.4,
       "z": 8
     },
@@ -84,16 +84,17 @@
       "x": 1.2,
       "y": 0.8,
       "z": 1.2
-    }
+    },
+    "rotationY": -20
   },
   "hologram": {
     "position": {
-      "x": 8,
+      "x": 5,
       "y": 1.6,
       "z": 8
     },
     "size": 1.6,
-    "rotationY": 0
+    "rotationY": -20
   },
   "wallFrames": {
     "size": 2,

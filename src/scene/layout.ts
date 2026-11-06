@@ -10,7 +10,7 @@ function flat(entity: Entity, colour: string) {
 
 function box(b: P.Box, colour: string): Entity {
   const e = engine.addEntity()
-  Transform.create(e, { position: Vector3.create(b.position.x, b.position.y, b.position.z), scale: Vector3.create(b.size.x, b.size.y, b.size.z) })
+  Transform.create(e, { position: Vector3.create(b.position.x, b.position.y, b.position.z), rotation: Quaternion.fromEulerDegrees(0, b.rotationY ?? 0, 0), scale: Vector3.create(b.size.x, b.size.y, b.size.z) })
   MeshRenderer.setBox(e)
   MeshCollider.setBox(e)
   flat(e, colour)

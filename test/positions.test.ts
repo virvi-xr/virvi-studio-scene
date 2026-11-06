@@ -16,9 +16,25 @@ describe('layout positions', () => {
   it('puts Virvi, pedestal and hologram where the brief says', () => {
     expect(P.VIRVI_SPOT.position).toEqual({ x: 8, y: 0, z: 3.5 })
     expect(P.VIRVI_SPOT.rotationY).toBe(180)
-    expect([P.PEDESTAL.position.x, P.PEDESTAL.position.z]).toEqual([8, 8])
-    expect(P.HOLOGRAM.position).toEqual({ x: 8, y: 1.6, z: 8 })
+    expect([P.PEDESTAL.position.x, P.PEDESTAL.position.z]).toEqual([5, 8])
+    expect(P.HOLOGRAM.position).toEqual({ x: 5, y: 1.6, z: 8 })
+    expect(P.HOLOGRAM.rotationY).toBe(-20)
+    expect(P.PEDESTAL.rotationY).toBe(P.HOLOGRAM.rotationY)
     expect(P.HOLOGRAM.size).toBe(1.6)
+  })
+  it('keeps the wall of fame in view from the spawn', () => {
+    // Project the hologram's and pedestal's right-hand edges from the spawn onto the wall plane: they must land left of frame 1.
+    const frameMinX = P.WALL_FRAMES[0].x - P.WALL_FRAME_SIZE / 2
+    const wallZ = P.WALL_FRAMES[0].z
+    const edges = [
+      P.HOLOGRAM.position.x + (P.HOLOGRAM.size / 2) * Math.cos((P.HOLOGRAM.rotationY * Math.PI) / 180),
+      P.PEDESTAL.position.x + P.PEDESTAL.size.x * 0.85
+    ]
+    for (const x of edges) {
+      const z = P.HOLOGRAM.position.z
+      const atWall = P.SPAWN.x + ((x - P.SPAWN.x) * (wallZ - P.SPAWN.z)) / (z - P.SPAWN.z)
+      expect(atWall).toBeLessThan(frameMinX)
+    }
   })
   it('has 3 evenly spaced frames around x 8 on z 15.2', () => {
     expect(P.WALL_FRAMES).toHaveLength(3)
