@@ -28,12 +28,18 @@ spins 12 frames), plus a "Made with Virvi Design Studio" wall of fame. No model 
 
 `test/standin.test.ts` checks all of this.
 
+## Limits
+
+Budget for the one parcel: about 10,000 triangles, 200 entities, 20 materials and 10 textures (soft), 15 MB shipped (hard), about 20 m high.
+`npm run budget` checks the triangles, materials, textures and size of everything `sdk-commands deploy` would upload (it honours `.dclignore`);
+it cannot count entities, so keep an eye on that one by hand.
+
 ## Settings
 
 - `scene.json` `virvi.apiUrl` (default `https://virvi.io`) is the API base. For local development point it at a local vlm-v2 server,
-  `http://localhost:3001`, and **never commit that change**. In local preview the studio sign-in only works against a local Virvi server that
-  allows preview.
-- Server setting `STUDIO_SCENE_PARCEL` (Railway, on the Virvi server) must equal `scene.json` `scene.base` exactly, written as `"x,y"`.
+  `http://localhost:3001`, and **never commit that change**. The studio only opens for you in local preview if you also run Virvi's server on
+  your computer; otherwise Virvi says the studio opens in Genesis City.
+- Server setting `STUDIO_SCENE_PARCEL` (see step 1 below) must equal `scene.json` `scene.base` exactly, written as `"x,y"`.
   Otherwise Virvi answers "My studio opens in Genesis City". The studio sign-in only works in official Genesis City realms, not in Worlds.
 - Frames are requested as PNG (`FRAME_FORMAT` in `src/studio/frames.ts`). If you confirm in the desktop explorer that WebP shows, switch it to
   `'webp'` to save the server some work (see the spike result below).
@@ -41,11 +47,18 @@ spins 12 frames), plus a "Made with Virvi Design Studio" wall of fame. No model 
 
 ## Deploying to Genesis City
 
-1. Set `parcels` and `base` in `scene.json` to the real parcel, and set `STUDIO_SCENE_PARCEL` on Railway to the same `"x,y"`.
-   Check that `virvi.apiUrl` is `https://virvi.io`.
-2. `npm run build`, then `npm run budget` (must stay under 15 MB; warnings over 10,000 triangles, 20 materials or 10 textures).
-3. `npx sdk-commands deploy`, signing with the land owner's (or an authorized operator's) wallet.
-4. Visit the scene, sign in, and check that Virvi greets you with a design prompt, not "My studio opens in Genesis City".
+Use Node 22 (`source ~/.nvm/nvm.sh && nvm use 22`).
+
+1. `npm install` (once, and after pulling changes).
+2. **`scene.json` still holds the placeholder parcel `0,0`. Change it before deploying**, in both places: `scene.parcels` (an array of
+   `"x,y"` strings, for example `["12,-34"]`) and `scene.base` (a single `"x,y"` string, one of those parcels). Check that
+   `virvi.apiUrl` is `https://virvi.io`.
+3. Set `STUDIO_SCENE_PARCEL` on the Virvi server to the same `"x,y"` as `base`: in the Railway dashboard open the Virvi server service,
+   then Variables, and add or edit it; or run `railway variables --set STUDIO_SCENE_PARCEL=x,y` from the vlm-v2 folder. **The server needs a
+   redeploy for the new value to take effect** (Railway usually offers one when you save a variable).
+4. `npm run build`, then `npm run budget` (must stay under 15 MB; warnings over 10,000 triangles, 20 materials or 10 textures).
+5. `npx sdk-commands deploy`, signing with the land owner's (or an authorized operator's) wallet.
+6. Visit the scene, sign in, and check that Virvi greets you with a design prompt, not "My studio opens in Genesis City".
 
 Before going live, walk through the in-world checklist in [`docs/checks/in-world.md`](docs/checks/in-world.md). These checks could not be
 run in a browser preview.
