@@ -1,4 +1,4 @@
-import { engine, Entity, GltfContainer, Material, MeshCollider, MeshRenderer, TextShape, Transform } from '@dcl/sdk/ecs'
+import { engine, Entity, GltfContainer, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import * as P from './positions'
 
@@ -48,7 +48,7 @@ export function buildLayout(): Layout {
     roughness: 1,
     metallic: 0,
     specularIntensity: 0,
-    transparencyMode: 2
+    transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND
   })
 
   const wallFrames = P.WALL_FRAMES.map((c) =>

@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import * as P from '../src/scene/positions'
 
-const json = JSON.parse(readFileSync('docs/layout/positions.json', 'utf8'))
+const json = JSON.parse(readFileSync(fileURLToPath(new URL('../docs/layout/positions.json', import.meta.url)), 'utf8'))
 
 function boxes(): P.Box[] {
   return [P.FLOOR, P.BACK_WALL, ...P.ARCH_POSTS, P.ARCH_LINTEL, P.PEDESTAL]

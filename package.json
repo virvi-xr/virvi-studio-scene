@@ -7,7 +7,8 @@
     "start": "sdk-commands start",
     "build": "sdk-commands build",
     "deploy": "sdk-commands deploy",
-    "test": "vitest run"
+    "test": "vitest run",
+    "layout:json": "node --experimental-strip-types --no-warnings tools/positions-json.mjs"
   },
   "devDependencies": {
     "@dcl/js-runtime": "7.30.1",
