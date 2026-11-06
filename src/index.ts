@@ -4,6 +4,7 @@ import { getSceneInformation } from '~system/Runtime'
 import { signedFetch } from '~system/SignedFetch'
 import { readConfig } from './config'
 import type { Fetcher } from './api/client'
+import { buildLayout } from './scene/layout'
 
 /** Signed fetch for the scene: keeps the real status (a non-2xx is not turned into a 200). */
 export const signed: Fetcher = async (url, init) => {
@@ -19,6 +20,7 @@ export const plain: Fetcher = async (url, init) => {
 
 // The SDK bundle wrapper calls the exported main(); do not call it again here.
 export async function main() {
+  buildLayout()
   try {
     const info = await getSceneInformation({})
     const config = readConfig({ metadata: info?.metadataJson })

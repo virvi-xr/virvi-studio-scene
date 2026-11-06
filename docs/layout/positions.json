@@ -1,0 +1,135 @@
+{
+  "spawn": {
+    "x": 8,
+    "y": 0,
+    "z": 1
+  },
+  "floor": {
+    "position": {
+      "x": 8,
+      "y": -0.05,
+      "z": 8
+    },
+    "size": {
+      "x": 16,
+      "y": 0.1,
+      "z": 16
+    }
+  },
+  "backWall": {
+    "position": {
+      "x": 8,
+      "y": 1.9,
+      "z": 15.6
+    },
+    "size": {
+      "x": 16,
+      "y": 3.8,
+      "z": 0.7
+    }
+  },
+  "archPosts": [
+    {
+      "position": {
+        "x": 6.55,
+        "y": 1.35,
+        "z": 0.5
+      },
+      "size": {
+        "x": 0.3,
+        "y": 2.7,
+        "z": 0.3
+      }
+    },
+    {
+      "position": {
+        "x": 9.45,
+        "y": 1.35,
+        "z": 0.5
+      },
+      "size": {
+        "x": 0.3,
+        "y": 2.7,
+        "z": 0.3
+      }
+    }
+  ],
+  "archLintel": {
+    "position": {
+      "x": 8,
+      "y": 2.85,
+      "z": 0.5
+    },
+    "size": {
+      "x": 3.2,
+      "y": 0.3,
+      "z": 0.3
+    }
+  },
+  "virvi": {
+    "position": {
+      "x": 8,
+      "y": 0,
+      "z": 3.5
+    },
+    "rotationY": 180
+  },
+  "pedestal": {
+    "position": {
+      "x": 8,
+      "y": 0.4,
+      "z": 8
+    },
+    "size": {
+      "x": 1.2,
+      "y": 0.8,
+      "z": 1.2
+    }
+  },
+  "hologram": {
+    "position": {
+      "x": 8,
+      "y": 1.6,
+      "z": 8
+    },
+    "size": 1.6,
+    "rotationY": 0
+  },
+  "wallFrames": {
+    "size": 2,
+    "depth": 0.1,
+    "centres": [
+      {
+        "x": 5.4,
+        "y": 2.2,
+        "z": 15.2
+      },
+      {
+        "x": 8,
+        "y": 2.2,
+        "z": 15.2
+      },
+      {
+        "x": 10.6,
+        "y": 2.2,
+        "z": 15.2
+      }
+    ]
+  },
+  "wallTitle": {
+    "text": "Made with Virvi Design Studio",
+    "position": {
+      "x": 8,
+      "y": 3.5,
+      "z": 15.2
+    },
+    "fontSize": 3
+  },
+  "colors": {
+    "floor": "#2a2438",
+    "wall": "#3b3150",
+    "accent": "#7fd6c2",
+    "frame": "#4a3f66",
+    "hologram": "#7fd6c2"
+  }
+}
