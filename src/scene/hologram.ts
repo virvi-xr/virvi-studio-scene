@@ -5,9 +5,11 @@ import { engine, Entity, InputAction, inputSystem, Material, MaterialTransparenc
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import type { StudioClient } from '../api/client'
 import type { DesignDetail } from '../api/types'
+import type { WallEntry } from '../api/types'
 import { refusalText } from '../studio/copy'
 import { FrameCache, frameIndexAfterDrag, frameSrc, spinFrameCount } from '../studio/frames'
 import type { LoopState } from '../studio/loop'
+import { wallLabel, wallTakeoverEnds, type TakeoverAt } from '../studio/wall'
 import { checkUi, viewChoices, ViewAsks, viewStatus, type ViewChoice } from '../studio/views'
 import { worldButton, type WorldButton } from './buttons'
 import { createFinalize, type FinalizeDeps } from './finalize'
@@ -21,6 +23,8 @@ export type HologramDeps = {
   /** Task 9: Finalize, Download and the wall toggle. */
   loop: FinalizeDeps['loop']
   say(text: string): void
+  /** The visitor's wall opt-in changed. */
+  onWallChange?(): void
 }
 
 const HOLD_FPS = 12
@@ -51,7 +55,7 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
   })
 
   let state: LoopState | null = null
-  const finalize = createFinalize(rig, half, { client: deps.client, loop: deps.loop, webOrigin: deps.webOrigin, openUrl: deps.openUrl, say: deps.say, now: () => Date.now(), redraw: () => redraw() })
+  const finalize = createFinalize(rig, half, { client: deps.client, loop: deps.loop, webOrigin: deps.webOrigin, openUrl: deps.openUrl, say: deps.say, now: () => Date.now(), redraw: () => redraw(), onWallChange: deps.onWallChange })
   let category: string | null = null
   let picked: string | null = null // view key
   let frame = 0
@@ -64,6 +68,8 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
   const busy = new Set<string>()
   let checking = false
   const cache = new FrameCache()
+  let wallEntry: WallEntry | null = null // a wall entry has the plane, until the visitor goes back
+  let wallAt: TakeoverAt = { designId: null, stage: '' }
 
   const choices = (): ViewChoice[] => (state?.detail && category ? viewChoices(state.detail, category) : [])
   const current = (): ViewChoice | null => choices().find((c) => c.key === picked) ?? null
@@ -92,6 +98,7 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
   }
 
   function pick(choice: ViewChoice) {
+    wallEntry = null
     note = null
     if (choice.walkThrough) {
       const id = designId()
@@ -143,10 +150,14 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
   const pieceButtons: WorldButton[] = Array.from({ length: MAX_PIECES }, (_, i) =>
     worldButton(rig, { x: -half + 0.27 + i * 0.54, y: half + 0.14, z: -0.02 }, { w: 0.5, h: 0.16 }, () => {
       const p = state?.detail?.pieces[i]
-      if (p) { category = p.category; picked = null; note = null; redraw() }
+      if (p) { wallEntry = null; category = p.category; picked = null; note = null; redraw() }
     }))
   const fineButton = worldButton(rig, { x: -half - 0.55, y: 0.12, z: -0.02 }, { w: 0.6, h: 0.16 }, () => void check(true))
   const clipButton = worldButton(rig, { x: -half - 0.55, y: -0.08, z: -0.02 }, { w: 0.6, h: 0.16 }, () => void check(false))
+  const backButton = worldButton(rig, { x: 0, y: -half - 0.5, z: -0.02 }, { w: 1.4, h: 0.17 }, () => { wallEntry = null; frame = 0; redraw() })
+  const marketButton = worldButton(rig, { x: 0, y: -half - 0.72, z: -0.02 }, { w: 1.4, h: 0.17 }, () => { if (wallEntry?.marketplaceUrl) deps.openUrl(wallEntry.marketplaceUrl) })
+  backButton.set('Back to your design', 'on')
+  marketButton.set('See it on the Marketplace')
   fineButton.set('Looks fine')
   clipButton.set('I see clipping')
 
@@ -214,7 +225,31 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     texture(plane, src, dim ? 0.35 : 1)
   }
 
+  function drawWallEntry(e: WallEntry) {
+    pieceButtons.forEach((b) => b.show(false))
+    viewButtons.forEach((b) => b.show(false))
+    fineButton.show(false)
+    clipButton.show(false)
+    finalize.hide()
+    if (e.frames.join('|') !== urls.join('|')) {
+      urls = e.frames
+      cache.reset(`wall/${e.designId}/${urls[0] ?? ''}`)
+      prefetch.forEach((p) => Material.deleteFrom(p))
+      frame = 0
+    }
+    left.show(urls.length > 1)
+    right.show(urls.length > 1)
+    backButton.show(true)
+    marketButton.show(!!e.marketplaceUrl)
+    dim = false
+    showFrame()
+    TextShape.getMutable(status).text = wallLabel(e)
+  }
+
   function redraw() {
+    if (wallEntry) return drawWallEntry(wallEntry)
+    backButton.show(false)
+    marketButton.show(false)
     const detail = state?.detail ?? null
     const pieces = detail?.pieces ?? []
     if (!pieces.some((p) => p.category === category)) { category = pieces[0]?.category ?? null; picked = null }
@@ -275,7 +310,19 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
   }
 
   return {
-    update(s: LoopState) { state = s; asks.polled(); finalize.update(s); redraw() },
+    /** Show a wall entry's 12 frames on the plane (null puts the visitor's own design back). */
+    showWallEntry(e: WallEntry | null) {
+      wallEntry = e
+      wallAt = { designId: designId(), stage: state?.view.stage ?? '' }
+      redraw()
+    },
+    update(s: LoopState) {
+      state = s
+      if (wallEntry && wallTakeoverEnds(wallAt, { designId: designId(), stage: s.view.stage })) wallEntry = null
+      asks.polled()
+      finalize.update(s)
+      redraw()
+    },
   }
 }
 

@@ -17,6 +17,8 @@ export type FinalizeDeps = {
   say(text: string): void
   now(): number
   redraw(): void
+  /** The visitor's wall opt-in changed: the public wall should be read again. */
+  onWallChange?(): void
 }
 
 export function createFinalize(rig: Entity, half: number, deps: FinalizeDeps) {
@@ -59,6 +61,7 @@ export function createFinalize(rig: Entity, half: number, deps: FinalizeDeps) {
       const r = await deps.client.setWall(designId, { shown: !detail.wall.shown })
       if (!r.ok) deps.say(r.body.code === 'not_finalized' ? WALL_NOT_FINALIZED : refusalText(r.body, new Date()).text)
       deps.loop()?.refresh()
+      if (r.ok) deps.onWallChange?.()
     } catch {
       deps.say(refusalText({}, new Date()).text)
     } finally {
@@ -108,6 +111,12 @@ export function createFinalize(rig: Entity, half: number, deps: FinalizeDeps) {
       const key = designId && revKey ? `${designId}|${revKey}` : null
       if (key === null) { quoteKey = null; label = null }
       else if (key !== quoteKey && s.view.stage !== 'finalized') void fetchQuote(designId!, key)
+    },
+    /** A wall entry has the hologram: none of the visitor's own buttons apply. */
+    hide() {
+      finalizeButton.show(false)
+      downloadButton.show(false)
+      wallButton.show(false)
     },
     /** After the hologram's own redraw: show what applies. */
     draw() {

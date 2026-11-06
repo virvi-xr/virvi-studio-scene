@@ -1,0 +1,111 @@
+// The wall of fame in the world: 3 framed panels on the back wall showing finished designs whose owners opted in.
+// Logic lives in studio/wall.ts; this only wires. Textures: 3 panels (the middle one swaps through its 12 frames).
+import { engine, Entity, InputAction, Material, MaterialTransparencyMode, pointerEventsSystem, TextShape, Transform } from '@dcl/sdk/ecs'
+import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
+import type { StudioClient } from '../api/client'
+import type { WallEntry } from '../api/types'
+import { frameSrc } from '../studio/frames'
+import { EMPTY_WALL_TEXT, RETRY_MS, WALL_LIMIT, WallRotation, slotAssign, wallLabel, wallSpinFrame } from '../studio/wall'
+import { COLORS, WALL_FRAME_SIZE, WALL_FRAMES } from './positions'
+
+export type WallDeps = {
+  client: Pick<StudioClient, 'wall'>
+  /** Puts an entry on the hologram (the hologram offers the Marketplace link and the way back). */
+  showEntry(e: WallEntry): void
+  now(): number
+}
+
+const SLOTS = 3
+const MIDDLE = 1
+const LABEL_DROP = WALL_FRAME_SIZE / 2 + 0.3
+
+export function createWall(panels: Entity[], deps: WallDeps) {
+  const rotation = new WallRotation(SLOTS)
+  let fetching = false
+  let forced = false
+  let retryAt = 0
+  let assigned: (WallEntry | null)[] = Array(SLOTS).fill(null)
+  let assignKey = ''
+  let shownFrame: (string | null)[] = Array(SLOTS).fill(null)
+  const armed: boolean[] = Array(SLOTS).fill(false)
+
+  const labels = WALL_FRAMES.map((c) => {
+    const e = engine.addEntity()
+    Transform.create(e, { position: Vector3.create(c.x, c.y - LABEL_DROP, c.z - 0.08) })
+    TextShape.create(e, { text: '', fontSize: 1.3, width: WALL_FRAME_SIZE, textColor: Color4.White() })
+    return e
+  })
+  const empty = engine.addEntity()
+  Transform.create(empty, { position: Vector3.create(WALL_FRAMES[MIDDLE].x, WALL_FRAMES[MIDDLE].y, WALL_FRAMES[MIDDLE].z - 0.1) })
+  TextShape.create(empty, { text: '', fontSize: 1.6, width: WALL_FRAME_SIZE, textWrapping: true, textColor: Color4.fromHexString(COLORS.accent) })
+
+  function paint(slot: number, src: string | null) {
+    if (shownFrame[slot] === src) return
+    shownFrame[slot] = src
+    if (!src) {
+      Material.setPbrMaterial(panels[slot], { albedoColor: Color4.fromHexString(COLORS.frame), roughness: 1, metallic: 0, specularIntensity: 0 })
+      return
+    }
+    const tex = Material.Texture.Common({ src })
+    Material.setPbrMaterial(panels[slot], {
+      texture: tex, emissiveTexture: tex,
+      albedoColor: Color4.White(), emissiveColor: Color3.White(), emissiveIntensity: 1,
+      roughness: 1, metallic: 0, specularIntensity: 0,
+      transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND,
+    })
+  }
+
+  function arm(slot: number, on: boolean) {
+    if (armed[slot] === on) return
+    armed[slot] = on
+    if (on) {
+      pointerEventsSystem.onPointerDown(
+        { entity: panels[slot], opts: { button: InputAction.IA_POINTER, hoverText: 'Look closer', maxDistance: 14 } },
+        () => { const e = assigned[slot]; if (e) deps.showEntry(e) },
+      )
+    } else pointerEventsSystem.removeOnPointerDown(panels[slot])
+  }
+
+  function draw(now: number) {
+    const next = slotAssign(rotation.visible(now), SLOTS)
+    const key = next.map((e) => e?.designId ?? '').join('|')
+    if (key !== assignKey) {
+      assignKey = key
+      assigned = next
+      next.forEach((e, i) => { TextShape.getMutable(labels[i]).text = e ? wallLabel(e) : ''; arm(i, !!e) })
+    }
+    assigned.forEach((e, i) => {
+      if (!e || !e.frames.length) return paint(i, null)
+      const f = i === MIDDLE ? wallSpinFrame(now, e.frames.length) : 0
+      paint(i, frameSrc(e.frames[f]))
+    })
+    TextShape.getMutable(empty).text = rotation.loaded && rotation.count === 0 ? EMPTY_WALL_TEXT : ''
+  }
+
+  async function fetchWall() {
+    fetching = true
+    forced = false
+    try {
+      const r = await deps.client.wall(WALL_LIMIT, 0)
+      if (r.ok && Array.isArray(r.body?.entries)) {
+        rotation.load(r.body.entries, deps.now())
+        retryAt = 0
+      } else retryAt = deps.now() + RETRY_MS // keeps the last entries
+    } catch {
+      retryAt = deps.now() + RETRY_MS
+    } finally {
+      fetching = false
+    }
+  }
+
+  engine.addSystem(() => {
+    const now = deps.now()
+    if (!fetching && now >= retryAt && (forced || rotation.needsRefetch(now))) void fetchWall()
+    draw(now)
+  })
+
+  return {
+    /** Read the wall again soon (the visitor's own opt-in changed). */
+    refresh() { forced = true },
+  }
+}

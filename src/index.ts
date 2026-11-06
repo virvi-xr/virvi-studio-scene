@@ -10,6 +10,7 @@ import { readConfig, type SceneConfig } from './config'
 import { StudioClient, type Fetcher } from './api/client'
 import { buildLayout } from './scene/layout'
 import { createVirvi } from './scene/virvi'
+import { createWall } from './scene/wall'
 import { createHologram } from './scene/hologram'
 import { Director } from './studio/director'
 import { startStudioLoop, type StudioLoop } from './studio/loop'
@@ -52,7 +53,9 @@ export async function main() {
   const virvi = createVirvi(layout.virvi, openPanel)
   let loop: StudioLoop | null = null
   const topWatch = new TopUpWatch()
-  const hologram = createHologram(layout.hologram, { client, webOrigin: config.webOrigin, refresh: () => loop?.refresh(), openUrl, loop: () => loop, say: virvi.say })
+  let wall: ReturnType<typeof createWall> | null = null
+  const hologram = createHologram(layout.hologram, { client, webOrigin: config.webOrigin, refresh: () => loop?.refresh(), openUrl, loop: () => loop, say: virvi.say, onWallChange: () => wall?.refresh() })
+  wall = createWall(layout.wallFrames, { client, showEntry: (e) => hologram.showWallEntry(e), now: () => Date.now() })
 
   loop = startStudioLoop(client, (state) => {
     const d = director.update(state, Date.now())
