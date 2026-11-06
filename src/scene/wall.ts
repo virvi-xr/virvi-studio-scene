@@ -89,6 +89,7 @@ export function createWall(panels: Entity[], deps: WallDeps) {
       const r = await deps.client.wall(WALL_LIMIT, 0)
       if (r.ok && Array.isArray(r.body?.entries)) {
         rotation.load(r.body.entries, deps.now())
+        assignKey = '' // fresh signed URLs: redraw the panels
         retryAt = 0
       } else retryAt = deps.now() + RETRY_MS // keeps the last entries
     } catch {
