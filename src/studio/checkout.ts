@@ -6,11 +6,15 @@ export const CHECKOUT_MS = 15 * 60_000
 export const CHECKOUT_FAILED_LINE = "I couldn't make your checkout link. Try again in a moment."
 export const WALL_NOT_FINALIZED = 'Finalize this design to show it on the wall.'
 
-/** The Finalize button's label; null when there is nothing to pay for (blocked, or nothing due and nothing covering it). */
+/**
+ * The Finalize button's label; null when there is nothing to finalize (blocked, or nothing due, nothing covering it and
+ * nothing payable). Nothing due on a payable piece with no credit (an admin, or fully waived) is 'Free'.
+ */
 export function priceLabel(quote: FinalizeQuote): string | null {
   if (quote.blocked.length > 0) return null
   if (quote.dueCents > 0) return `$${Math.floor(quote.dueCents / 100)}.${String(quote.dueCents % 100).padStart(2, '0')}`
   if (quote.creditCents > 0 || quote.giftsUsed > 0) return 'Free with your credit'
+  if (quote.pieces.some((p) => p.state === 'payable') || quote.lines.length > 0) return 'Free'
   return null
 }
 

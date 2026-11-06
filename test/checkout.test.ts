@@ -6,6 +6,8 @@ import type { DesignDetail, FinalizeQuote } from '../src/api/types'
 const quote = (o: Partial<FinalizeQuote> = {}): FinalizeQuote =>
   ({ pieces: [], lines: [], totalCents: 0, creditCents: 0, dueCents: 0, blocked: [], giftsUsed: 0, notes: [], ...o }) as FinalizeQuote
 
+const p = (state: string) => ({ category: 'hat', name: 'Hat', revisionNumber: 1, state, kind: 'first', checker: null }) as any
+
 describe('priceLabel', () => {
   it('formats due with two decimals', () => {
     expect(priceLabel(quote({ dueCents: 1250 }))).toBe('$12.50')
@@ -19,6 +21,13 @@ describe('priceLabel', () => {
   it('is null when blocked, or when nothing is due and nothing covers it', () => {
     expect(priceLabel(quote({ dueCents: 900, blocked: ['hat'] }))).toBeNull()
     expect(priceLabel(quote())).toBeNull()
+    expect(priceLabel(quote({ pieces: [p('entitled'), p('none')] }))).toBeNull()
+  })
+  it('is Free when nothing is due but a piece is payable (an admin, or fully waived)', () => {
+    expect(priceLabel(quote({ pieces: [p('payable')], totalCents: 0 }))).toBe('Free')
+    expect(priceLabel(quote({ pieces: [p('entitled'), p('payable')] }))).toBe('Free')
+    expect(priceLabel(quote({ pieces: [p('payable')], blocked: ['hat'] }))).toBeNull()
+    expect(priceLabel(quote({ pieces: [p('payable')], creditCents: 500 }))).toBe('Free with your credit')
   })
 })
 
