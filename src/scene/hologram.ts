@@ -9,7 +9,7 @@ import type { WallEntry } from '../api/types'
 import { refusalText } from '../studio/copy'
 import { FrameCache, frameIndexAfterDrag, frameSrc, spinFrameCount } from '../studio/frames'
 import type { LoopState } from '../studio/loop'
-import { wallLabel, wallTakeoverEnds, type TakeoverAt } from '../studio/wall'
+import { freshWallEntry, wallLabel, wallTakeoverEnds, type TakeoverAt } from '../studio/wall'
 import { checkUi, viewChoices, ViewAsks, viewStatus, type ViewChoice } from '../studio/views'
 import { worldButton, type WorldButton } from './buttons'
 import { createFinalize, type FinalizeDeps } from './finalize'
@@ -69,6 +69,7 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
   let checking = false
   const cache = new FrameCache()
   let wallEntry: WallEntry | null = null // a wall entry has the plane, until the visitor goes back
+  let wallShownId: string | null = null // the entry whose frames are in `urls`: a refresh of the same entry keeps the frame
   let wallAt: TakeoverAt = { designId: null, stage: '' }
 
   const choices = (): ViewChoice[] => (state?.detail && category ? viewChoices(state.detail, category) : [])
@@ -235,8 +236,9 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
       urls = e.frames
       cache.reset(`wall/${e.designId}/${urls[0] ?? ''}`)
       prefetch.forEach((p) => Material.deleteFrom(p))
-      frame = 0
+      if (wallShownId !== e.designId || frame >= urls.length) frame = 0
     }
+    wallShownId = e.designId
     left.show(urls.length > 1)
     right.show(urls.length > 1)
     backButton.show(true)
@@ -248,6 +250,7 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
 
   function redraw() {
     if (wallEntry) return drawWallEntry(wallEntry)
+    wallShownId = null
     backButton.show(false)
     marketButton.show(false)
     const detail = state?.detail ?? null
@@ -314,6 +317,12 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     showWallEntry(e: WallEntry | null) {
       wallEntry = e
       wallAt = { designId: designId(), stage: state?.view.stage ?? '' }
+      redraw()
+    },
+    /** After a wall refetch: swap the shown entry's expired URLs for fresh ones, or go back if it left the wall. */
+    refreshWallEntry(entries: WallEntry[]) {
+      if (!wallEntry) return
+      wallEntry = freshWallEntry(wallEntry, entries)
       redraw()
     },
     update(s: LoopState) {

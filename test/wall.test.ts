@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { WallEntry } from '../src/api/types'
-import { WallRotation, wallLabel, truncateLabel, wallSpinFrame, slotAssign, wallTakeoverEnds, EMPTY_WALL_TEXT } from '../src/studio/wall'
+import { WallRotation, wallLabel, truncateLabel, wallSpinFrame, slotAssign, wallTakeoverEnds, freshWallEntry, EMPTY_WALL_TEXT } from '../src/studio/wall'
 
 const entry = (n: number, over: Partial<WallEntry> = {}): WallEntry => ({
   designId: `d${n}`, name: `Design ${n}`, kind: 'wearable', creator: `maker${n}`, marketplaceUrl: null, shownAt: '2026-01-01', frames: Array.from({ length: 12 }, (_, i) => `u${n}/${i}`), ...over,
@@ -108,5 +108,17 @@ describe('wallTakeoverEnds', () => {
     expect(wallTakeoverEnds(at, { designId: 'b', stage: 'ready' })).toBe(true)
     expect(wallTakeoverEnds(at, { designId: 'a', stage: 'building' })).toBe(true)
     expect(wallTakeoverEnds(at, { designId: null, stage: 'empty' })).toBe(true)
+  })
+})
+
+describe('freshWallEntry', () => {
+  it('returns the refetched entry with its new frames', () => {
+    const old = entry(2)
+    const fresh = entry(2, { frames: ['new/0'] })
+    expect(freshWallEntry(old, [entry(1), fresh])).toBe(fresh)
+  })
+  it('is null when the entry has left the wall', () => {
+    expect(freshWallEntry(entry(9), many(3))).toBeNull()
+    expect(freshWallEntry(entry(9), [])).toBeNull()
   })
 })

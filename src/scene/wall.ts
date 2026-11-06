@@ -12,6 +12,8 @@ export type WallDeps = {
   client: Pick<StudioClient, 'wall'>
   /** Puts an entry on the hologram (the hologram offers the Marketplace link and the way back). */
   showEntry(e: WallEntry): void
+  /** After each successful load: the entry on the hologram gets its fresh URLs (or ends). */
+  refreshShown(entries: WallEntry[]): void
   now(): number
 }
 
@@ -27,6 +29,7 @@ export function createWall(panels: Entity[], deps: WallDeps) {
   let assigned: (WallEntry | null)[] = Array(SLOTS).fill(null)
   let assignKey = ''
   let shownFrame: (string | null)[] = Array(SLOTS).fill(null)
+  let shownEmpty = ''
   const armed: boolean[] = Array(SLOTS).fill(false)
 
   const labels = WALL_FRAMES.map((c) => {
@@ -79,18 +82,20 @@ export function createWall(panels: Entity[], deps: WallDeps) {
       const f = i === MIDDLE ? wallSpinFrame(now, e.frames.length) : 0
       paint(i, frameSrc(e.frames[f]))
     })
-    TextShape.getMutable(empty).text = rotation.loaded && rotation.count === 0 ? EMPTY_WALL_TEXT : ''
+    const emptyText = rotation.loaded && rotation.count === 0 ? EMPTY_WALL_TEXT : ''
+    if (emptyText !== shownEmpty) { shownEmpty = emptyText; TextShape.getMutable(empty).text = emptyText }
   }
 
   async function fetchWall() {
     fetching = true
-    forced = false
     try {
       const r = await deps.client.wall(WALL_LIMIT, 0)
       if (r.ok && Array.isArray(r.body?.entries)) {
         rotation.load(r.body.entries, deps.now())
         assignKey = '' // fresh signed URLs: redraw the panels
         retryAt = 0
+        forced = false // only a successful read settles a forced refresh; a failed one retries in 60 s
+        deps.refreshShown(r.body.entries)
       } else retryAt = deps.now() + RETRY_MS // keeps the last entries
     } catch {
       retryAt = deps.now() + RETRY_MS

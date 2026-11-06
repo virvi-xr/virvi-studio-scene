@@ -55,7 +55,7 @@ export async function main() {
   const topWatch = new TopUpWatch()
   let wall: ReturnType<typeof createWall> | null = null
   const hologram = createHologram(layout.hologram, { client, webOrigin: config.webOrigin, refresh: () => loop?.refresh(), openUrl, loop: () => loop, say: virvi.say, onWallChange: () => wall?.refresh() })
-  wall = createWall(layout.wallFrames, { client, showEntry: (e) => hologram.showWallEntry(e), now: () => Date.now() })
+  wall = createWall(layout.wallFrames, { client, showEntry: (e) => hologram.showWallEntry(e), refreshShown: (es) => hologram.refreshWallEntry(es), now: () => Date.now() })
 
   loop = startStudioLoop(client, (state) => {
     const d = director.update(state, Date.now())

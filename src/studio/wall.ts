@@ -66,3 +66,8 @@ export type TakeoverAt = { designId: string | null; stage: string }
 export function wallTakeoverEnds(opened: TakeoverAt, now: TakeoverAt): boolean {
   return opened.designId !== now.designId || opened.stage !== now.stage
 }
+
+/** After a wall refetch: the entry on the hologram with its fresh signed URLs, or null when it has left the wall (the takeover ends). */
+export function freshWallEntry(current: Pick<WallEntry, 'designId'>, entries: WallEntry[]): WallEntry | null {
+  return entries.find((e) => e.designId === current.designId) ?? null
+}
