@@ -1,11 +1,59 @@
 # Virvi Design Studio (Decentraland scene)
 
-Standalone SDK7 scene: each visitor chats with their own Virvi mascot, which designs things through Virvi's server.
+A standalone Decentraland SDK7 scene (`@dcl/sdk` 7.30.1, one parcel). Each visitor gets their own Virvi mascot and a chat panel; Virvi designs
+wearables, emotes and buildings through Virvi's server (virvi.io). Only server-made preview renders reach the scene (a hologram plane that
+spins 12 frames), plus a "Made with Virvi Design Studio" wall of fame. No model files are ever loaded from the server.
 
-- `npm test` runs the unit tests (Node 22).
+## Commands (Node 22: `source ~/.nvm/nvm.sh && nvm use 22`)
+
+- `npm test` runs the unit tests (including the stand-in character contract and the budget check).
+- `npx tsc --noEmit` type-checks.
+- `npm run build` builds `bin/index.js`.
+- `npm run budget` prints triangles, materials, textures and file sizes against the budget (run it after a build; exits 1 over 15 MB).
 - `npm start` runs the local preview.
 - `tools/standin.py` regenerates the stand-in Virvi (`models/virvi.glb`, `models/virvi-faces.png`, `models/virvi-tablet.glb`):
-  `"/Applications/Blender 4.4.app/Contents/MacOS/Blender" -b -P tools/standin.py`. The parcel in `scene.json` is a placeholder.
+  `"/Applications/Blender 4.4.app/Contents/MacOS/Blender" -b -P tools/standin.py`.
+
+## The character contract
+
+`models/virvi.glb` is about 0.76 m tall, origin at the feet, facing +Z. It carries these animations:
+
+- Body: `idle`, `walk`, `run`, `wave`, `point`, `jump`, `sit`, `float`, `use_tech`, `sleep`.
+- Face: 12 quads named `face_<expression>`, children of the `head` bone, sharing one texture `models/virvi-faces.png` (a 4x3 atlas). The
+  expressions are happy, excited, curious, wink, laughing, surprised, determined, thinking, silly, proud, sad, sleepy; each has a
+  `face_<expression>` animation that scales its quad to 1 and the other 11 to 0, played on its own layer next to a body clip.
+- Bones: `root`, `hips`, `spine`, `chest`, `neck`, `head`, `ear.L/R`, `upper_arm.L/R`, `forearm.L/R`, `hand.L/R`, `thigh.L/R`, `shin.L/R`,
+  `foot.L/R`, `tail.1`, `tail.2`.
+- The tablet is a separate prop, `models/virvi-tablet.glb`.
+
+`test/standin.test.ts` checks all of this.
+
+## Settings
+
+- `scene.json` `virvi.apiUrl` (default `https://virvi.io`) is the API base. For local development point it at a local vlm-v2 server,
+  `http://localhost:3001`, and **never commit that change**. In local preview the studio sign-in only works against a local Virvi server that
+  allows preview.
+- Server setting `STUDIO_SCENE_PARCEL` (Railway, on the Virvi server) must equal `scene.json` `scene.base` exactly, written as `"x,y"`.
+  Otherwise Virvi answers "My studio opens in Genesis City". The studio sign-in only works in official Genesis City realms, not in Worlds.
+- Frames are requested as PNG (`FRAME_FORMAT` in `src/studio/frames.ts`). If you confirm in the desktop explorer that WebP shows, switch it to
+  `'webp'` to save the server some work (see the spike result below).
+- MANA payments in the checkout stay off until the server's `STUDIO_MANA_RECIPIENT` is set. Card payments work regardless.
+
+## Deploying to Genesis City
+
+1. Set `parcels` and `base` in `scene.json` to the real parcel, and set `STUDIO_SCENE_PARCEL` on Railway to the same `"x,y"`.
+   Check that `virvi.apiUrl` is `https://virvi.io`.
+2. `npm run build`, then `npm run budget` (must stay under 15 MB; warnings over 10,000 triangles, 20 materials or 10 textures).
+3. `npx sdk-commands deploy`, signing with the land owner's (or an authorized operator's) wallet.
+4. Visit the scene, sign in, and check that Virvi greets you with a design prompt, not "My studio opens in Genesis City".
+
+Before going live, walk through the in-world checklist in [`docs/checks/in-world.md`](docs/checks/in-world.md). These checks could not be
+run in a browser preview.
+
+## Swapping in the real Virvi (Part 3)
+
+Replace `models/virvi.glb` and `models/virvi-faces.png`, run `npm test` (the stand-in test checks the character contract), then rebuild with
+`npm run build` and re-check the budget with `npm run budget`.
 
 ## Spike result
 

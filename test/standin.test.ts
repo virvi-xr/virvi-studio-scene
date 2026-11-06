@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+// @ts-expect-error plain .mjs tool, no type declarations
+import { readGlb as readGlbFile } from '../tools/glb.mjs'
 
 interface Gltf {
   nodes: { name?: string; mesh?: number; children?: number[]; translation?: number[]; rotation?: number[]; scale?: number[] }[]
@@ -13,16 +14,7 @@ interface Gltf {
   animations?: { name: string; channels: { sampler: number; target: { node: number; path: string } }[]; samplers: { output: number }[] }[]
 }
 
-function readGlb(path: string): { gltf: Gltf; bin: Buffer } {
-  const buf = readFileSync(path)
-  if (buf.readUInt32LE(0) !== 0x46546c67) throw new Error('not a GLB')
-  const jsonLen = buf.readUInt32LE(12)
-  if (buf.readUInt32LE(16) !== 0x4e4f534a) throw new Error('first chunk is not JSON')
-  const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'))
-  const binStart = 20 + jsonLen + 8
-  return { gltf, bin: buf.subarray(binStart) }
-}
-
+const readGlb = (path: string): { gltf: Gltf; bin: Buffer } => readGlbFile(path)
 const readGlbJson = (path: string): Gltf => readGlb(path).gltf
 
 /** The last VEC3 float value of an animation sampler output accessor. */

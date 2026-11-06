@@ -8,6 +8,7 @@
     "build": "sdk-commands build",
     "deploy": "sdk-commands deploy",
     "test": "vitest run",
+    "budget": "node tools/budget.mjs",
     "layout:json": "node --experimental-strip-types --no-warnings tools/positions-json.mjs"
   },
   "devDependencies": {

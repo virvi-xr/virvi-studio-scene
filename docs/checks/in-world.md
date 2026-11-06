@@ -1,9 +1,12 @@
-# Task 8 in-world checks
+# In-world checks
 
-The localhost preview is blocked in the browser, so these were not checked by the engineer. `npx sdk-commands build`
-and `npm test` pass. Check these in-world, signed in with a wallet, on a parcel where the studio is on.
+These could not be run in a browser preview, so check them in-world before going live: once as a guest (not signed in) and once
+signed in with a wallet on a parcel where the studio is on, against a server with a few opted-in designs and test payments.
+Build with `npm run build` first.
 
-## Virvi
+## Virvi and the chat panel
+
+### Virvi
 - [ ] On arrival Virvi waves with a happy face and says "Hi! I'm Virvi. Tell me what you'd like to make." over its head; the line goes after about 6 s.
 - [ ] Exactly one body animation and one face play at a time (no blended poses, no two faces showing).
 - [ ] Moods change with the design: thinking face while the agent thinks, the tablet in hand with a determined face while it builds, dozing off after 3 min of building, a sad face on a failure.
@@ -11,7 +14,7 @@ and `npm test` pass. Check these in-world, signed in with a wallet, on a parcel 
 - [ ] When a new revision is ready Virvi runs (about 1 s) to 1.2 m in front of you, turns to the hologram and points with a proud face; it walks back to its spot when you send the next prompt.
 - [ ] The speech text is readable from about 3 m, and its size and wrapping look right.
 
-## Panel
+### Panel
 - [ ] Clicking Virvi ("Talk to Virvi") opens the panel; so does walking within 3 m of it (only when you walk up, not every second). Spawn is 2.5 m from Virvi, so expect it to open on arrival.
 - [ ] The header reads "Virvi Design Studio", with × to close.
 - [ ] With no design, "What do you want to make?" shows Wearable / Emote / Building or furniture; picking one creates the design and opens it.
@@ -24,7 +27,7 @@ and `npm test` pass. Check these in-world, signed in with a wallet, on a parcel 
 - [ ] After a failed prompt the right button shows: Try again / Keep going / Fix it.
 - [ ] The panel's size and font sizes look right on a normal screen (virtual 1920 × 1080).
 
-## Hologram
+### Hologram
 - [ ] The frames show on the plane the right way up and not mirrored (the plane's UVs are set explicitly).
 - [ ] `<` and `>` step one frame; holding one flips at about 12 frames a second; releasing stops.
 - [ ] Dragging across the plane spins it, about one frame per 20 px (with the pointer locked, turning the camera does the same).
@@ -38,3 +41,50 @@ and `npm test` pass. Check these in-world, signed in with a wallet, on a parcel 
 - [ ] While building, the plane shows the last frame dimmed with the progress lines under it.
 - [ ] Spinning stays smooth after the first turn (three small planes behind the hologram load the next frames ahead).
 - [ ] Another visitor in the scene sees their own Virvi and hologram, not yours.
+
+## Checkout
+
+### Finalize
+- [ ] With a revision and no prompt running, "Finalize $X.YY" shows to the left of the hologram (below "I see clipping"); it is hidden while a prompt runs, with no revision, or when the quote is blocked or free with nothing covering it.
+- [ ] A design that is covered by credit or a gift shows "Finalize Free with your credit".
+- [ ] The price updates after a new revision, not on every poll.
+- [ ] Clicking it opens the website checkout in the browser (confirm dialog from the explorer); a double click opens one link.
+- [ ] If the link can't be made, Virvi says "I couldn't make your checkout link. Try again in a moment."
+- [ ] After paying, within about 5 s of the package being ready Virvi jumps with a laughing face and says "It's yours! Download it on Virvi."; polling returns to 30 s.
+- [ ] Walking away from an unpaid checkout: polling drops back to 30 s after 15 min.
+
+### After finalizing
+- [ ] "Download on Virvi" opens `<website>/studio/<id>`.
+- [ ] "Show it on the wall" shows only once finalized, with ": on" when shown; clicking flips it and the wall of fame follows.
+- [ ] A design the owner hid shows "Hidden by Virvi" (greyed, no toggle).
+- [ ] A 409 shows "Finalize this design to show it on the wall." over Virvi's head.
+
+### Top up
+- [ ] When out of prompts, the panel's "Top up" button opens the website top-up checkout; a failure gives Virvi's checkout-link line.
+
+### Top-up landing (round 1)
+- [ ] After paying a top-up, the panel's prompt count rises within about 5 s of the payment landing, without reopening the panel; polling returns to 30 s after.
+- [ ] Double-clicking Top up opens one link only.
+- [ ] Switching to another design while a design checkout is open stops the 5 s polling.
+
+## The wall
+
+### Wall panels
+- [ ] The wall loads at startup for guests and not-studio visitors too (no sign-in needed).
+- [ ] With 3 or more entries the 3 panels show each entry's first frame; with 1 entry it hangs in the middle panel; with 2 they fill the left and middle panels.
+- [ ] With more than 3 entries the set moves along by one every 8 s and every entry shows up in turn.
+- [ ] Under each panel: the name, then "by <creator>" on the next line; long ones are cut at about 28 characters with "…".
+- [ ] The middle panel slowly spins its entry's 12 frames (about 2 per second); the side panels stay on frame 1.
+- [ ] No design on the wall: "Be the first on the wall!" on the middle panel, panels blank, no hover on them.
+- [ ] After about 30 min the wall reads again and the images still load (signed URLs refreshed).
+- [ ] With the server down at startup the panels stay blank and the wall is retried after about a minute; later failures keep the last entries.
+- [ ] Toggling "Show it on the wall" (finalized design) re-reads the wall within a second or so; the design appears or leaves.
+
+### Clicking an entry
+- [ ] Hovering a filled panel says "Look closer"; empty panels give no hover.
+- [ ] Clicking puts that entry's 12 frames on the hologram (spin by drag or arrows) with its name and creator under it.
+- [ ] "See it on the Marketplace" shows only when the entry has a Marketplace link, and opens it (confirm dialog).
+- [ ] "Back to your design" returns to the visitor's own design and view; so does picking a piece or a view.
+- [ ] While an entry is on the hologram the visitor's own view, piece, clipping, Finalize, Download and wall buttons are hidden.
+- [ ] If the visitor's design changes stage (a prompt starts, a render lands) the hologram goes back to their design.
+- [ ] A guest can click an entry and spin it; "Back to your design" leaves the plane at its empty look.
