@@ -1,10 +1,16 @@
 // What the chat panel shows and sends. Pure: the panel only draws this.
 import type { Message, PublicDesign, StudioKind, Usage } from '../api/types'
-import type { Retry } from './state'
+import type { Retry, StudioView } from './state'
 import { plainText } from './text'
 import { openDesigns } from './loop'
 
 export const MAX_PROMPT = 4000
+
+/** Stages where the panel shows the designs and chat. A paused account still sees them (to finalize and download). */
+const STUDIO_STAGES: ReadonlySet<StudioView['stage']> = new Set(['no_design', 'thinking', 'needs_input', 'building', 'ready', 'failed', 'finalized', 'paused'])
+export const showsStudio = (stage: StudioView['stage']): boolean => STUDIO_STAGES.has(stage)
+/** A paused account can't send a prompt or start a design. */
+export const promptsBlocked = (stage: StudioView['stage']): boolean => stage === 'paused'
 export const MESSAGE_CHARS = 600
 
 /** The website's new-design kinds and labels (vlm-v2 apps/web/src/lib/studio.ts KIND_CHOICES). */

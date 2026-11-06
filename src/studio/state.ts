@@ -5,7 +5,7 @@ import type { DesignDetail, Message, Usage } from '../api/types'
 export type Retry = 'resend' | 'continue' | 'fix_checks' | null
 
 export type StudioView =
-  | { stage: 'signing_in' | 'guest' | 'not_studio' | 'resting' | 'unavailable' | 'no_design' | 'thinking' | 'needs_input' | 'ready' | 'finalized' }
+  | { stage: 'signing_in' | 'guest' | 'not_studio' | 'paused' | 'unavailable' | 'no_design' | 'thinking' | 'needs_input' | 'ready' | 'finalized' }
   | { stage: 'building'; phase: string | null; progress: string[] }
   | { stage: 'failed'; retry: Retry }
 
@@ -17,7 +17,8 @@ export function viewOf(input: { signIn: SignInResult | null; usage: ApiResult<Us
   if (signIn === 'unavailable') return { stage: 'unavailable' }
   if (usage === null) return { stage: 'signing_in' }
   if (!usage.ok) return { stage: 'unavailable' }
-  if (usage.body.paused) return { stage: 'resting' }
+  // A per-account pause: prompts are blocked, but finalize and download still work (stage-independent buttons)
+  if (usage.body.paused) return { stage: 'paused' }
   if (detail === null) return { stage: 'no_design' }
 
   // A prompt in flight comes first: revising a finalized design shows the build, not the finalized stage

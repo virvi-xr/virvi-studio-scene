@@ -1,6 +1,6 @@
 // Finalizing and paying: the price on the button, the website's checkout paths, and knowing when a payment landed. Pure.
 import type { DesignDetail, FinalizeQuote, Usage } from '../api/types'
-import type { StudioView } from './state'
+import { isFinalized, revisionKeyOf } from './state'
 
 export const CHECKOUT_MS = 15 * 60_000
 export const CHECKOUT_FAILED_LINE = "I couldn't make your checkout link. Try again in a moment."
@@ -53,9 +53,17 @@ export class CheckoutWatch {
 
 export type WallToggle = { label: string; on: boolean; toggle: boolean }
 
-/** The wall button: only once finalized; "Hidden by Virvi" (no toggle) when the owner hid it. */
-export function wallToggle(detail: DesignDetail, view: StudioView['stage']): WallToggle | null {
-  if (view !== 'finalized') return null
+/** Any piece has a ready package, of any revision: it survives a later revision (and a paused account). */
+export const hasReadyPackage = (detail: DesignDetail): boolean => readyKeys(detail).size > 0
+
+/** The Finalize button: a price, a revision, no prompt running, and something not finalized yet. Not stage-based. */
+export function showFinalize(detail: DesignDetail | null, label: string | null): boolean {
+  return !!detail && !!revisionKeyOf(detail) && detail.activeJob?.type !== 'prompt' && !isFinalized(detail) && label !== null
+}
+
+/** The wall button: once any package is ready; "Hidden by Virvi" (no toggle) when the owner hid it. */
+export function wallToggle(detail: DesignDetail): WallToggle | null {
+  if (!hasReadyPackage(detail)) return null
   if (detail.wall?.hidden) return { label: 'Hidden by Virvi', on: false, toggle: false }
   return { label: 'Show it on the wall', on: !!detail.wall?.shown, toggle: true }
 }

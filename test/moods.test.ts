@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { moodFor } from '../src/studio/moods'
+import { PAUSED_NOTE } from '../src/studio/copy'
 import type { StudioView } from '../src/studio/state'
 
 const m = (view: StudioView, waited = 0, revealed = false) => moodFor(view, waited, revealed)
@@ -15,7 +16,7 @@ describe('moodFor', () => {
     expect(m({ stage: 'finalized' })).toEqual({ pose: 'jump', face: 'laughing', line: "It's yours! Download it on Virvi." })
     expect(m({ stage: 'guest' })).toEqual({ pose: 'wave', face: 'curious', line: 'Hi! Sign in with a wallet and I can design something for you.' })
     expect(m({ stage: 'not_studio' })).toEqual({ pose: 'idle', face: 'curious', line: 'My studio opens in Genesis City. Come find me there!' })
-    expect(m({ stage: 'resting' })).toEqual({ pose: 'idle', face: 'curious', line: 'The studio is taking a break. Come back soon.' })
+    expect(m({ stage: 'paused' })).toEqual({ pose: 'idle', face: 'curious', line: PAUSED_NOTE })
     expect(m({ stage: 'unavailable' })).toEqual({ pose: 'idle', face: 'curious', line: "The studio isn't open right now." })
   })
   it('falls asleep after a long build', () => {

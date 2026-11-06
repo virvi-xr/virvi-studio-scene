@@ -28,7 +28,8 @@ describe('viewOf sign-in and usage', () => {
     expect(view(null, 'studio', null)).toEqual({ stage: 'signing_in' })
     expect(view(null, 'studio', { ok: false, status: 404, body: {} })).toEqual({ stage: 'unavailable' })
     expect(view(null, 'studio', { ok: false, status: 500, body: {} })).toEqual({ stage: 'unavailable' })
-    expect(view(detail(), 'studio', usage({ paused: true }))).toEqual({ stage: 'resting' })
+    expect(view(detail(), 'studio', usage({ paused: true }))).toEqual({ stage: 'paused' })
+    expect(view(null, 'studio', usage({ paused: true }))).toEqual({ stage: 'paused' })
   })
   it('no detail is no_design', () => {
     expect(view(null)).toEqual({ stage: 'no_design' })

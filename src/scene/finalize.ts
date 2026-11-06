@@ -3,10 +3,10 @@
 // studio/checkout.ts; this only wires.
 import type { Entity } from '@dcl/sdk/ecs'
 import type { StudioClient } from '../api/client'
-import { CHECKOUT_FAILED_LINE, CheckoutWatch, checkoutNext, priceLabel, WALL_NOT_FINALIZED, wallToggle } from '../studio/checkout'
+import { CHECKOUT_FAILED_LINE, CheckoutWatch, checkoutNext, hasReadyPackage, priceLabel, showFinalize, WALL_NOT_FINALIZED, wallToggle } from '../studio/checkout'
 import { refusalText } from '../studio/copy'
 import type { LoopState, StudioLoop } from '../studio/loop'
-import { revisionKeyOf } from '../studio/state'
+import { isFinalized, revisionKeyOf } from '../studio/state'
 import { worldButton } from './buttons'
 
 export type FinalizeDeps = {
@@ -110,7 +110,7 @@ export function createFinalize(rig: Entity, half: number, deps: FinalizeDeps) {
       const revKey = detail ? revisionKeyOf(detail) : null
       const key = designId && revKey ? `${designId}|${revKey}` : null
       if (key === null) { quoteKey = null; label = null }
-      else if (key !== quoteKey && s.view.stage !== 'finalized') void fetchQuote(designId!, key)
+      else if (key !== quoteKey && !isFinalized(detail!)) void fetchQuote(designId!, key)
     },
     /** A wall entry has the hologram: none of the visitor's own buttons apply. */
     hide() {
@@ -121,12 +121,11 @@ export function createFinalize(rig: Entity, half: number, deps: FinalizeDeps) {
     /** After the hologram's own redraw: show what applies. */
     draw() {
       const detail = state?.detail ?? null
-      const stage = state?.view.stage
-      const canFinalize = !!detail && !!revisionKeyOf(detail) && detail.activeJob?.type !== 'prompt' && stage !== 'finalized' && label !== null
+      const canFinalize = showFinalize(detail, label)
       finalizeButton.show(canFinalize)
       if (canFinalize) finalizeButton.set(linking ? 'Opening checkout…' : `Finalize ${label}`, linking ? 'off' : 'on')
-      const wall = detail && stage ? wallToggle(detail, stage) : null
-      downloadButton.show(stage === 'finalized')
+      const wall = detail ? wallToggle(detail) : null
+      downloadButton.show(!!detail && hasReadyPackage(detail))
       wallButton.show(!!wall)
       if (wall) wallButton.set(wall.on ? `${wall.label}: on` : wall.label, !wall.toggle ? 'off' : wall.on ? 'on' : 'idle')
     },

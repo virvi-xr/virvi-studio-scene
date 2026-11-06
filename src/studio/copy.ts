@@ -1,5 +1,8 @@
 // Refusal copy, ported from the website's refusalMessage (vlm-v2 apps/web/src/lib/studio.ts) for the codes the scene can meet.
 
+/** The website's PAUSED_NOTE (vlm-v2 apps/web/src/lib/studio.ts), copied. */
+export const PAUSED_NOTE = 'Your studio access is paused, so you can’t send new messages. You can still finalize and download your designs. Contact support@virvi.io.'
+
 const OWN_EMOTE = 'own'
 
 const categoryLabel = (category: string) => category.replace(/_/g, ' ')

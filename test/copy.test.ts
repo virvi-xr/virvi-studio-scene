@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { refusalText, untilReset } from '../src/studio/copy'
+import { refusalText, untilReset, PAUSED_NOTE } from '../src/studio/copy'
 
 const now = new Date('2026-01-01T00:00:00Z')
 
@@ -41,5 +41,11 @@ describe('refusalText', () => {
   it('falls back for unknown codes', () => {
     expect(refusalText({ code: 'wat' }, now)).toEqual({ text: 'Something went wrong. Try again in a moment.' })
     expect(refusalText({}, now)).toEqual({ text: 'Something went wrong. Try again in a moment.' })
+  })
+})
+
+describe('PAUSED_NOTE', () => {
+  it("is the website's copy", () => {
+    expect(PAUSED_NOTE).toBe('Your studio access is paused, so you can’t send new messages. You can still finalize and download your designs. Contact support@virvi.io.')
   })
 })

@@ -1,4 +1,5 @@
 // What Virvi does and says for each stage. Pure: the ECS side plays the pose and face.
+import { PAUSED_NOTE } from './copy'
 import type { StudioView } from './state'
 
 export type Pose = 'idle' | 'walk' | 'run' | 'wave' | 'point' | 'jump' | 'sit' | 'float' | 'use_tech' | 'sleep'
@@ -15,7 +16,7 @@ export function moodFor(view: StudioView, waitedMs: number, justRevealed: boolea
     case 'no_design': return { pose: 'wave', face: 'happy', line: "Hi! I'm Virvi. Tell me what you'd like to make." }
     case 'guest': return { pose: 'wave', face: 'curious', line: 'Hi! Sign in with a wallet and I can design something for you.' }
     case 'not_studio': return { pose: 'idle', face: 'curious', line: 'My studio opens in Genesis City. Come find me there!' }
-    case 'resting': return { pose: 'idle', face: 'curious', line: 'The studio is taking a break. Come back soon.' }
+    case 'paused': return { pose: 'idle', face: 'curious', line: PAUSED_NOTE }
     case 'unavailable': return { pose: 'idle', face: 'curious', line: "The studio isn't open right now." }
     case 'thinking': return { pose: 'idle', face: 'thinking', line: 'Let me think about that…' }
     case 'needs_input': return { pose: 'idle', face: 'thinking', line: 'I have a question for you. Take a look at the chat.' }

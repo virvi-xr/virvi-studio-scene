@@ -3,8 +3,8 @@
 import ReactEcs, { Input, Label, ReactEcsRenderer, UiEntity } from '@dcl/sdk/react-ecs'
 import type { StudioClient } from '../api/client'
 import type { StudioKind } from '../api/types'
-import { MAX_PROMPT, messageText, outOfPrompts, promptBody, promptsLine, proposalSlots, retryAction, switcherDesigns, toggleSlot } from '../studio/chat'
-import { refusalText } from '../studio/copy'
+import { MAX_PROMPT, messageText, outOfPrompts, promptBody, promptsBlocked, promptsLine, proposalSlots, retryAction, showsStudio, switcherDesigns, toggleSlot } from '../studio/chat'
+import { PAUSED_NOTE, refusalText } from '../studio/copy'
 import type { LoopState, StudioLoop } from '../studio/loop'
 import { pageMessages } from '../studio/state'
 import { Btn, C } from './kit'
@@ -17,8 +17,6 @@ export type PanelDeps = {
   /** Task 9: the top-up checkout. The button shows only once this is wired. */
   onTopUp?: () => void
 }
-
-const STUDIO_STAGES = ['no_design', 'thinking', 'needs_input', 'building', 'ready', 'failed', 'finalized']
 
 const ui = {
   open: false,
@@ -77,10 +75,11 @@ function PanelUi() {
   const s = ui.state
   const view = s?.view ?? { stage: 'signing_in' as const }
   const detail = s?.detail ?? null
-  const studio = STUDIO_STAGES.includes(view.stage)
+  const studio = showsStudio(view.stage)
+  const paused = promptsBlocked(view.stage)
   const name = s?.designs.find((d) => d.id === s.activeDesignId)?.name ?? null
-  const busy = ui.sending || view.stage === 'thinking' || view.stage === 'building'
-  const showPicker = studio && (ui.picker || !s?.activeDesignId)
+  const busy = ui.sending || paused || view.stage === 'thinking' || view.stage === 'building'
+  const showPicker = studio && !paused && (ui.picker || !s?.activeDesignId)
   const page = detail ? pageMessages(detail.messages, ui.page) : null
   const pick = detail && view.stage === 'needs_input' && detail.design.kind === 'wearable' ? proposalSlots(detail.messages) : null
   if (pick && ui.ticks.messageId !== pick.messageId) ui.ticks = { messageId: pick.messageId, ticked: pick.ticked }
@@ -99,7 +98,7 @@ function PanelUi() {
       {studio && (
         <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', alignItems: 'center', margin: { bottom: 8 } }}>
           {name && <Btn label={name} onPress={() => { ui.switcher = !ui.switcher }} />}
-          <Btn label="New design" onPress={() => { ui.picker = true; ui.switcher = false }} disabled={ui.sending} />
+          <Btn label="New design" onPress={() => { ui.picker = true; ui.switcher = false }} disabled={ui.sending || paused} />
         </UiEntity>
       )}
       {studio && ui.switcher && (
@@ -114,6 +113,7 @@ function PanelUi() {
         </UiEntity>
       )}
 
+      {paused && <Label value={PAUSED_NOTE} fontSize={17} color={C.dim} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', margin: { bottom: 8 } }} />}
       {!studio && <Label value={ui.line ?? ''} fontSize={19} color={C.dim} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', margin: { bottom: 8 } }} />}
       {showPicker && <KindPicker busy={ui.sending} onPick={create} onCancel={s?.activeDesignId ? () => { ui.picker = false } : null} />}
 

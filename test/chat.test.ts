@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cut, messageText, promptsLine, outOfPrompts, switcherDesigns, proposalSlots, toggleSlot, promptBody, retryAction, KIND_CHOICES, MAX_PROMPT } from '../src/studio/chat'
+import { cut, messageText, promptsLine, outOfPrompts, switcherDesigns, proposalSlots, toggleSlot, promptBody, retryAction, KIND_CHOICES, MAX_PROMPT, showsStudio, promptsBlocked } from '../src/studio/chat'
 import type { Message, PublicDesign, Usage } from '../src/api/types'
 
 const msg = (role: Message['role'], text: string, proposal: Message['proposal'] = null): Message =>
@@ -84,5 +84,14 @@ describe('retryAction', () => {
 describe('KIND_CHOICES', () => {
   it('copies the website kinds', () => {
     expect(KIND_CHOICES).toEqual([['wearable', 'Wearable'], ['emote', 'Emote'], ['scene', 'Building or furniture']])
+  })
+})
+
+describe('studio stages', () => {
+  it('a paused account still sees its designs, but can neither prompt nor start one', () => {
+    expect(showsStudio('paused')).toBe(true)
+    expect(promptsBlocked('paused')).toBe(true)
+    for (const st of ['no_design', 'ready', 'finalized', 'needs_input', 'failed'] as const) expect(promptsBlocked(st)).toBe(false)
+    for (const st of ['guest', 'signing_in', 'unavailable', 'not_studio'] as const) expect(showsStudio(st)).toBe(false)
   })
 })

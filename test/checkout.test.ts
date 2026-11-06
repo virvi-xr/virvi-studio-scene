@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { TopUpWatch, topUpLanded, CheckoutWatch, CHECKOUT_MS, checkoutNext, priceLabel, topupNext, WALL_NOT_FINALIZED, wallToggle } from '../src/studio/checkout'
+import { TopUpWatch, topUpLanded, CheckoutWatch, CHECKOUT_MS, checkoutNext, priceLabel, topupNext, WALL_NOT_FINALIZED, wallToggle, showFinalize, hasReadyPackage } from '../src/studio/checkout'
 import { handoffUrlFor } from '../src/lib/urls'
 import type { DesignDetail, FinalizeQuote } from '../src/api/types'
 
@@ -61,18 +61,37 @@ describe('CheckoutWatch', () => {
 
 describe('wallToggle', () => {
   const fin = [{ revision: 2, status: 'ready' }]
-  it('hides the toggle until finalized', () => {
-    expect(wallToggle(detail([]), 'ready')).toBeNull()
-    expect(wallToggle(detail(fin, { shown: false, hidden: false }), 'ready')).toBeNull()
+  it('hides the toggle until any package is ready', () => {
+    expect(wallToggle(detail([]))).toBeNull()
+    expect(wallToggle(detail([{ revision: 2, status: 'packaging' }], { shown: false, hidden: false }))).toBeNull()
   })
   it('reflects shown', () => {
-    expect(wallToggle(detail(fin, { shown: true, hidden: false }), 'finalized')).toEqual({ label: 'Show it on the wall', on: true, toggle: true })
-    expect(wallToggle(detail(fin, { shown: false, hidden: false }), 'finalized')).toEqual({ label: 'Show it on the wall', on: false, toggle: true })
+    expect(wallToggle(detail(fin, { shown: true, hidden: false }))).toEqual({ label: 'Show it on the wall', on: true, toggle: true })
+    expect(wallToggle(detail(fin, { shown: false, hidden: false }))).toEqual({ label: 'Show it on the wall', on: false, toggle: true })
   })
   it('says hidden by Virvi without a toggle', () => {
-    expect(wallToggle(detail(fin, { shown: true, hidden: true }), 'finalized')).toEqual({ label: 'Hidden by Virvi', on: false, toggle: false })
+    expect(wallToggle(detail(fin, { shown: true, hidden: true }))).toEqual({ label: 'Hidden by Virvi', on: false, toggle: false })
+  })
+  it('survives a later revision: an older ready package still counts', () => {
+    const revised = { wall: { shown: true, hidden: false }, pieces: [{ category: 'hat', revision: { number: 3 }, finalized: [{ revision: 2, status: 'ready' }] }] } as any
+    expect(hasReadyPackage(revised)).toBe(true)
+    expect(wallToggle(revised)).toEqual({ label: 'Show it on the wall', on: true, toggle: true })
+    expect(hasReadyPackage(detail([]))).toBe(false)
   })
   it('has the not-finalized copy', () => expect(WALL_NOT_FINALIZED).toBe('Finalize this design to show it on the wall.'))
+})
+
+describe('showFinalize', () => {
+  const d = (o: any = {}) => ({ pieces: [{ category: 'hat', revision: { number: 2 }, finalized: [] }], activeJob: null, ...o }) as any
+  it('shows with a price, a revision, no prompt running and something not yet finalized', () => {
+    expect(showFinalize(d(), '$9.00')).toBe(true)
+    expect(showFinalize(d(), null)).toBe(false)
+    expect(showFinalize(null, '$9.00')).toBe(false)
+    expect(showFinalize(d({ activeJob: { type: 'prompt' } }), '$9.00')).toBe(false)
+    expect(showFinalize(d({ activeJob: { type: 'render' } }), '$9.00')).toBe(true)
+    expect(showFinalize(d({ pieces: [{ category: 'hat', revision: null, finalized: [] }] }), '$9.00')).toBe(false)
+    expect(showFinalize(d({ pieces: [{ category: 'hat', revision: { number: 2 }, finalized: [{ revision: 2, status: 'ready' }] }] }), '$9.00')).toBe(false)
+  })
 })
 
 describe('TopUpWatch', () => {
