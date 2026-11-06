@@ -1,0 +1,268 @@
+// The hologram: one plane showing the server's render frames, spun by arrows or a drag, with world buttons beside it
+// for the views, the pieces and the emote checks. Each visitor's scene draws only their own. Logic lives in
+// studio/views.ts and studio/frames.ts; this only wires.
+import { engine, Entity, InputAction, inputSystem, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, ColliderLayer, pointerEventsSystem, PrimaryPointerInfo, TextShape, Transform } from '@dcl/sdk/ecs'
+import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
+import type { StudioClient } from '../api/client'
+import type { DesignDetail } from '../api/types'
+import { refusalText } from '../studio/copy'
+import { FrameCache, frameIndexAfterDrag, frameSrc, spinFrameCount } from '../studio/frames'
+import type { LoopState } from '../studio/loop'
+import { viewChoices, viewStatus, type ViewChoice } from '../studio/views'
+import { worldButton, type WorldButton } from './buttons'
+import { HOLOGRAM } from './positions'
+
+export type HologramDeps = {
+  client: Pick<StudioClient, 'renders' | 'setRenders' | 'emoteCheck' | 'clipping'>
+  webOrigin: string
+  refresh(): void
+  openUrl(url: string): void
+}
+
+const HOLD_FPS = 12
+const MAX_VIEWS = 9
+const MAX_PIECES = 6
+const PREFETCH_SLOTS = 6
+const RENDERING = 'Rendering…'
+const FAILED = 'That view didn’t render. Pick it again to try again.'
+
+export function createHologram(plane: Entity, deps: HologramDeps) {
+  // Buttons hang off a rig with the plane's position and turn, but not its scale
+  const rig = engine.addEntity()
+  Transform.create(rig, { position: Vector3.create(HOLOGRAM.position.x, HOLOGRAM.position.y, HOLOGRAM.position.z), rotation: Quaternion.fromEulerDegrees(0, HOLOGRAM.rotationY, 0) })
+  MeshRenderer.setPlane(plane, [0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0])
+  MeshCollider.setPlane(plane, ColliderLayer.CL_POINTER)
+  const half = HOLOGRAM.size / 2
+
+  const status = engine.addEntity()
+  Transform.create(status, { parent: rig, position: Vector3.create(0, -half - 0.12, -0.62) })
+  TextShape.create(status, { text: '', fontSize: 0.9, width: 2, textWrapping: true, textColor: Color4.fromHexString('#7fd6c2') })
+
+  // Tiny planes behind the hologram that load the next frames before they're shown
+  const prefetch = Array.from({ length: PREFETCH_SLOTS }, (_, i) => {
+    const e = engine.addEntity()
+    Transform.create(e, { parent: rig, position: Vector3.create(-0.3 + i * 0.1, 0, 0.3), scale: Vector3.create(0.01, 0.01, 0.01) })
+    MeshRenderer.setPlane(e)
+    return e
+  })
+
+  let state: LoopState | null = null
+  let category: string | null = null
+  let picked: string | null = null // view key
+  let frame = 0
+  let urls: string[] = []
+  let shownSrc: string | null = null
+  let note: string | null = null // a refusal or failure, until the next pick
+  let setUrls: { id: string; urls: string[] } | null = null
+  let retry: string | null = null
+  const asked = new Set<string>()
+  const busy = new Set<string>()
+  const cache = new FrameCache()
+
+  const choices = (): ViewChoice[] => (state?.detail && category ? viewChoices(state.detail, category) : [])
+  const current = (): ViewChoice | null => choices().find((c) => c.key === picked) ?? null
+  const designId = () => state?.detail?.design.id ?? null
+
+  async function ask(choice: ViewChoice) {
+    const id = designId()
+    if (!id || !choice.request || busy.has(choice.key)) return
+    busy.add(choice.key)
+    try {
+      const r = choice.request.route === 'renders' ? await deps.client.renders(id, choice.request.body) : await deps.client.setRenders(id, choice.request.body)
+      if (r.ok && r.body?.status === 'ready' && Array.isArray(r.body.urls) && choice.request.route === 'set-renders' && state?.detail) {
+        const s = viewStatus(state.detail, choice, category ?? '')
+        if (s.state === 'fetch_urls') setUrls = { id: s.id, urls: r.body.urls }
+      }
+      if (!r.ok) note = refusalText(r.body, new Date()).text
+      deps.refresh()
+    } finally {
+      busy.delete(choice.key)
+      redraw()
+    }
+  }
+
+  function pick(choice: ViewChoice) {
+    note = null
+    if (choice.walkThrough) {
+      const id = designId()
+      if (id) deps.openUrl(`${deps.webOrigin}/studio/${encodeURIComponent(id)}`)
+      return
+    }
+    picked = choice.key
+    frame = 0
+    retry = choice.key // a failed view is asked for again when picked
+    redraw()
+  }
+
+  const askKey = (c: ViewChoice) => `${state?.detail?.design.id}/${category}/${c.key}/${revisionOf(state?.detail ?? null, category)}`
+
+  async function check(fine: boolean) {
+    const c = current()
+    const id = designId()
+    if (!c?.check || !id) return
+    note = null
+    const r = fine
+      ? await deps.client.emoteCheck(id, { emote: c.check.emote, bodyShape: c.check.bodyShape, state: 'fine' })
+      : await deps.client.clipping(id, c.check)
+    note = r.ok ? null : refusalText({ ...r.body, emote: c.check.emote }, new Date()).text
+    deps.refresh()
+    redraw()
+  }
+
+  // ◀ ▶: one frame per press, and 12 frames a second while held
+  let holding = 0
+  let held = 0
+  const step = (dir: number) => { frame = urls.length ? (frame + dir + urls.length) % urls.length : 0; showFrame() }
+  const left = worldButton(rig, { x: -half - 0.17, y: 0, z: -0.02 }, { w: 0.2, h: 0.3 }, () => { holding = -1; held = 0; step(-1) }, () => { holding = 0 })
+  const right = worldButton(rig, { x: half + 0.17, y: 0, z: -0.02 }, { w: 0.2, h: 0.3 }, () => { holding = 1; held = 0; step(1) }, () => { holding = 0 })
+  left.set('<')
+  right.set('>')
+
+  const viewButtons: WorldButton[] = Array.from({ length: MAX_VIEWS }, (_, i) =>
+    worldButton(rig, { x: half + 0.62, y: half - 0.1 - i * 0.19, z: -0.02 }, { w: 0.62, h: 0.16 }, () => { const c = choices()[i]; if (c) pick(c) }))
+  const pieceButtons: WorldButton[] = Array.from({ length: MAX_PIECES }, (_, i) =>
+    worldButton(rig, { x: -half + 0.27 + i * 0.54, y: half + 0.14, z: -0.02 }, { w: 0.5, h: 0.16 }, () => {
+      const p = state?.detail?.pieces[i]
+      if (p) { category = p.category; picked = null; note = null; redraw() }
+    }))
+  const fineButton = worldButton(rig, { x: -half - 0.55, y: 0.12, z: -0.02 }, { w: 0.6, h: 0.16 }, () => void check(true))
+  const clipButton = worldButton(rig, { x: -half - 0.55, y: -0.08, z: -0.02 }, { w: 0.6, h: 0.16 }, () => void check(false))
+  fineButton.set('Looks fine')
+  clipButton.set('I see clipping')
+
+  // A drag across the plane spins it
+  let dragging = false
+  let dragPx = 0
+  let dragFrom = 0
+  let lastYaw: number | null = null
+  pointerEventsSystem.onPointerDown({ entity: plane, opts: { button: InputAction.IA_POINTER, hoverText: 'Drag to spin', maxDistance: 12 } }, () => {
+    dragging = true
+    dragPx = 0
+    dragFrom = frame
+    lastYaw = null
+  })
+
+  engine.addSystem((dt) => {
+    if (holding !== 0) {
+      if (!inputSystem.isPressed(InputAction.IA_POINTER)) holding = 0
+      held += dt
+      while (holding !== 0 && held >= 1 / HOLD_FPS) { held -= 1 / HOLD_FPS; step(holding) }
+    }
+    if (dragging) {
+      if (!inputSystem.isPressed(InputAction.IA_POINTER)) { dragging = false; return }
+      const delta = PrimaryPointerInfo.getOrNull(engine.RootEntity)?.screenDelta?.x
+      if (delta !== undefined && delta !== 0) dragPx += delta
+      else {
+        // Pointer locked: the camera turns instead, about 4 px per degree
+        const yaw = Quaternion.toEulerAngles(Transform.get(engine.CameraEntity).rotation).y
+        if (lastYaw !== null) dragPx += (((yaw - lastYaw + 540) % 360) - 180) * 4
+        lastYaw = yaw
+      }
+      const n = urls.length
+      const next = frameIndexAfterDrag(dragFrom, n, dragPx)
+      if (next !== frame) { frame = next; showFrame() }
+    }
+  })
+
+  let prefetchClock = 0
+  engine.addSystem((dt) => {
+    prefetchClock += dt
+    if (prefetchClock < 0.25 || urls.length < 2) return
+    prefetchClock = 0
+    cache.take(frame, urls.length, PREFETCH_SLOTS).forEach((i, slot) => texture(prefetch[slot], frameSrc(urls[i]), 1))
+  })
+
+  function texture(e: Entity, src: string | null, brightness: number) {
+    const tex = src ? Material.Texture.Common({ src }) : undefined
+    Material.setPbrMaterial(e, {
+      texture: tex, emissiveTexture: tex,
+      albedoColor: src ? Color4.create(brightness, brightness, brightness, 1) : Color4.create(0.5, 0.84, 0.76, 0.35),
+      emissiveColor: src ? Color3.create(brightness, brightness, brightness) : Color3.fromHexString('#7fd6c2'),
+      emissiveIntensity: src ? 1 : 1.2,
+      roughness: 1, metallic: 0, specularIntensity: 0,
+      transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND,
+    })
+  }
+
+  let dim = false
+  function showFrame() {
+    const src = urls.length ? frameSrc(urls[Math.min(frame, urls.length - 1)]) : null
+    const key = `${src}|${dim}`
+    if (key === shownSrc) return
+    shownSrc = key
+    cache.markShown(frame)
+    texture(plane, src, dim ? 0.35 : 1)
+  }
+
+  function redraw() {
+    const detail = state?.detail ?? null
+    const pieces = detail?.pieces ?? []
+    if (!pieces.some((p) => p.category === category)) { category = pieces[0]?.category ?? null; picked = null }
+    const list = choices()
+    if (!list.some((c) => c.key === picked)) picked = list[defaultIndex(detail, list)]?.key ?? null
+    const c = current()
+
+    pieceButtons.forEach((b, i) => {
+      const p = pieces[i]
+      b.show(!!p && pieces.length > 1)
+      if (p) b.set(p.name || p.category.replace(/_/g, ' '), p.category === category ? 'on' : 'idle')
+    })
+    viewButtons.forEach((b, i) => {
+      const v = list[i]
+      b.show(!!v)
+      if (v) b.set(v.label, v.key === picked ? 'on' : 'idle')
+    })
+    fineButton.show(!!c?.check)
+    clipButton.show(!!c?.check)
+    const checked = c?.check && detail?.set.checks.find((k) => k.emote === c.check!.emote && k.bodyShape === c.check!.bodyShape)?.state
+    fineButton.set('Looks fine', checked === 'fine' ? 'on' : 'idle')
+    clipButton.set('I see clipping', checked === 'clipping' ? 'on' : 'idle')
+
+    const building = state?.view.stage === 'building'
+    const lines: string[] = []
+    let next: string[] = urls
+    if (detail && c) {
+      const s = viewStatus(detail, c, category ?? '')
+      if (retry === c.key && s.state !== 'failed' && s.state !== 'missing') retry = null
+      const once = (key: string) => { if (!asked.has(key)) { asked.add(key); void ask(c) } }
+      if (s.state === 'ready') next = s.urls
+      else if (s.state === 'fetch_urls') {
+        if (setUrls?.id === s.id) next = setUrls.urls
+        else once(`urls/${s.id}`)
+      } else if (!building && (s.state === 'missing' || (s.state === 'failed' && retry === c.key))) {
+        if (retry === c.key) { asked.delete(askKey(c)); retry = null }
+        once(askKey(c))
+      }
+      if (s.state === 'rendering' || busy.has(c.key)) lines.push(RENDERING)
+      else if (s.state === 'failed') lines.push(FAILED)
+      if (s.state !== 'ready' && s.state !== 'fetch_urls' && !building) next = []
+    } else next = []
+    if (building) lines.splice(0, lines.length, ...(state?.detail?.activeJob?.progress ?? []).slice(-3))
+    if (note) lines.push(note)
+
+    const spun = c ? next.slice(0, spinFrameCount(c.key, next.length)) : next
+    if (spun.join('|') !== urls.join('|')) { // render URLs are stable within the hour, so a re-read changes nothing
+      urls = spun
+      cache.reset(`${designId()}/${category}/${picked}/${urls[0] ?? ''}`)
+      if (frame >= urls.length) frame = 0
+    }
+    left.show(urls.length > 1)
+    right.show(urls.length > 1)
+    dim = building
+    showFrame()
+    TextShape.getMutable(status).text = lines.join('\n')
+  }
+
+  return {
+    update(s: LoopState) { state = s; redraw() },
+  }
+}
+
+/** The view a design opens on: On avatar for a wearable (as the website), the first one otherwise. */
+function defaultIndex(detail: DesignDetail | null, list: ViewChoice[]): number {
+  return detail?.design.kind === 'wearable' && list.length > 1 ? 1 : 0
+}
+
+function revisionOf(detail: DesignDetail | null, category: string | null): number | null {
+  return detail?.pieces.find((p) => p.category === category)?.revision?.number ?? null
+}

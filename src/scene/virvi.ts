@@ -1,0 +1,126 @@
+// Virvi in the scene: body + face Animator, speech over its head, the tablet prop, the reveal run, and opening the
+// panel on a click or when the visitor walks up. Logic lives in animation.ts and studio/director.ts; this only wires.
+import {
+  Animator, Billboard, BillboardMode, ColliderLayer, EasingFunction, engine, Entity, GltfContainer, InputAction,
+  MeshCollider, pointerEventsSystem, TextShape, Transform, Tween, tweenSystem, VisibilityComponent,
+} from '@dcl/sdk/ecs'
+import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
+import type { Direction } from '../studio/director'
+import type { Expression, Pose } from '../studio/moods'
+import { animatorStates, revealTarget, yawTowards } from './animation'
+import { HOLOGRAM, VIRVI_SPOT, type Vec3 } from './positions'
+
+const SPEECH_MS = 6_000
+const NEAR_M = 3
+const RUN_MS = 1_000
+const WALK_HOME_MS = 2_000
+
+export interface Virvi {
+  apply(d: Direction): void
+}
+
+export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
+  const home: Vec3 = { ...VIRVI_SPOT.position }
+  let pose: Pose = 'idle'
+  let face: Expression = 'happy'
+  let moving: 'reveal' | 'home' | null = null
+  let atHome = true
+  let wanted: { pose: Pose; face: Expression } = { pose, face }
+
+  Animator.create(entity, { states: animatorStates(pose, face) })
+
+  // A box around Virvi takes the clicks: the skinned model's own meshes don't follow its animation for the pointer
+  const hit = engine.addEntity()
+  Transform.create(hit, { parent: entity, position: Vector3.create(0, 0.4, 0), scale: Vector3.create(0.6, 0.8, 0.6) })
+  MeshCollider.setBox(hit, ColliderLayer.CL_POINTER)
+  pointerEventsSystem.onPointerDown({ entity: hit, opts: { button: InputAction.IA_POINTER, hoverText: 'Talk to Virvi', maxDistance: 10 } }, onInteract)
+
+  const speech = engine.addEntity()
+  Transform.create(speech, { parent: entity, position: Vector3.create(0, 1.15, 0) })
+  Billboard.create(speech, { billboardMode: BillboardMode.BM_Y })
+  TextShape.create(speech, {
+    text: '', fontSize: 1.2, width: 2.4, textWrapping: true, textColor: Color4.White(),
+    outlineWidth: 0.15, outlineColor: Color3.fromHexString('#2a2438'),
+  })
+  let speechLeft = 0
+
+  const tablet = engine.addEntity()
+  Transform.create(tablet, { parent: entity, position: Vector3.create(0.12, 0.38, 0.14) })
+  GltfContainer.create(tablet, { src: 'models/virvi-tablet.glb' })
+  VisibilityComponent.create(tablet, { visible: false })
+
+  function play(p: Pose, f: Expression) {
+    if (p === pose && f === face) return
+    const restart = p !== pose
+    pose = p
+    face = f
+    // One body clip and one face clip; a new body clip starts from its first frame (wave, point and jump play once)
+    Animator.getMutable(entity).states = animatorStates(p, f).map((s) => (restart && s.clip === p ? { ...s, shouldReset: true } : s))
+    VisibilityComponent.getMutable(tablet).visible = p === 'use_tech'
+  }
+
+  function moveTo(to: Vec3, ms: number, how: 'reveal' | 'home') {
+    const from = Transform.get(entity).position
+    Transform.getMutable(entity).rotation = Quaternion.fromEulerDegrees(0, yawTowards(from, to), 0)
+    Tween.createOrReplace(entity, {
+      mode: Tween.Mode.Move({ start: Vector3.clone(from), end: Vector3.create(to.x, to.y, to.z) }),
+      duration: ms,
+      easingFunction: EasingFunction.EF_EASEOUTQUAD,
+    })
+    moving = how
+    play(how === 'reveal' ? 'run' : 'walk', how === 'reveal' ? 'excited' : face)
+  }
+
+  function arrived() {
+    Tween.deleteFrom(entity)
+    const at = Transform.get(entity).position
+    if (moving === 'reveal') {
+      atHome = false
+      Transform.getMutable(entity).rotation = Quaternion.fromEulerDegrees(0, yawTowards(at, HOLOGRAM.position), 0)
+      wanted = { pose: 'point', face: 'proud' }
+    } else {
+      atHome = true
+      Transform.getMutable(entity).rotation = Quaternion.fromEulerDegrees(0, VIRVI_SPOT.rotationY, 0)
+    }
+    moving = null
+    play(wanted.pose, wanted.face)
+  }
+
+  let nearCheck = 0
+  let near = false
+  engine.addSystem((dt) => {
+    if (speechLeft > 0) {
+      speechLeft -= dt * 1000
+      if (speechLeft <= 0) TextShape.getMutable(speech).text = ''
+    }
+    if (moving && tweenSystem.tweenCompleted(entity)) arrived()
+    nearCheck += dt
+    if (nearCheck >= 1) {
+      nearCheck = 0
+      const player = Transform.getOrNull(engine.PlayerEntity)?.position
+      const me = Transform.get(entity).position
+      const isNear = !!player && Vector3.distance(player, me) < NEAR_M
+      if (isNear && !near) onInteract() // on walking up, not every second while standing there
+      near = isNear
+    }
+  })
+
+  return {
+    apply(d) {
+      if (d.say) {
+        TextShape.getMutable(speech).text = d.say
+        speechLeft = SPEECH_MS
+      }
+      wanted = { pose: d.mood.pose, face: d.mood.face }
+      if (d.reveal) {
+        const player = Transform.getOrNull(engine.PlayerEntity)?.position
+        if (player) return moveTo(revealTarget(player, Transform.get(entity).position), RUN_MS, 'reveal')
+        wanted = { pose: 'point', face: 'proud' }
+      }
+      if (moving) return // the run or walk finishes first, then plays what's wanted
+      // Back to its spot once the design it was presenting moves on (a new prompt, a failure, …)
+      if (!atHome && d.mood.pose !== 'point') return moveTo(home, WALK_HOME_MS, 'home')
+      play(wanted.pose, wanted.face)
+    },
+  }
+}

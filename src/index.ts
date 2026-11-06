@@ -2,9 +2,18 @@
 import { getSceneInformation } from '~system/Runtime'
 // @ts-ignore provided by the Decentraland runtime
 import { signedFetch } from '~system/SignedFetch'
-import { readConfig } from './config'
-import type { Fetcher } from './api/client'
+// @ts-ignore provided by the Decentraland runtime
+import { openExternalUrl } from '~system/RestrictedActions'
+import { engine } from '@dcl/sdk/ecs'
+import { getPlayer } from '@dcl/sdk/players'
+import { readConfig, type SceneConfig } from './config'
+import { StudioClient, type Fetcher } from './api/client'
 import { buildLayout } from './scene/layout'
+import { createVirvi } from './scene/virvi'
+import { createHologram } from './scene/hologram'
+import { Director } from './studio/director'
+import { startStudioLoop, type StudioLoop } from './studio/loop'
+import { mountPanel, openPanel, updatePanel } from './ui/panel'
 
 /** Signed fetch for the scene: keeps the real status (a non-2xx is not turned into a 200). */
 export const signed: Fetcher = async (url, init) => {
@@ -18,14 +27,37 @@ export const plain: Fetcher = async (url, init) => {
   return { status: r.status, json: () => r.json() }
 }
 
+const openUrl = (url: string) => {
+  try {
+    void openExternalUrl({ url })
+  } catch {
+    // not available outside the Decentraland runtime
+  }
+}
+
 // The SDK bundle wrapper calls the exported main(); do not call it again here.
 export async function main() {
-  buildLayout()
+  const layout = buildLayout()
+  let config: SceneConfig = readConfig(null)
   try {
     const info = await getSceneInformation({})
-    const config = readConfig({ metadata: info?.metadataJson })
-    console.log('Virvi Design Studio: API', config.apiUrl)
-  } catch (err) {
-    console.error('Virvi Design Studio failed to start:', err)
+    config = readConfig({ metadata: info?.metadataJson })
+  } catch {
+    console.error('Virvi Design Studio: no scene information, using the defaults')
   }
+
+  const client = new StudioClient(config.apiUrl, { signed, plain, now: () => Date.now(), displayName: () => getPlayer()?.name ?? '' })
+  const director = new Director()
+  const virvi = createVirvi(layout.virvi, openPanel)
+  let loop: StudioLoop | null = null
+  const hologram = createHologram(layout.hologram, { client, webOrigin: config.webOrigin, refresh: () => loop?.refresh(), openUrl })
+
+  loop = startStudioLoop(client, (state) => {
+    const d = director.update(state, Date.now())
+    virvi.apply(d)
+    hologram.update(state)
+    updatePanel(state, d.mood.line)
+  }, { now: () => Date.now(), onTick: (fn) => engine.addSystem(() => fn()) })
+
+  mountPanel({ client, loop })
 }
