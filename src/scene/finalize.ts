@@ -1,0 +1,122 @@
+// Finalize, Download on Virvi and the wall toggle: three world buttons beside the hologram. Payment happens on the
+// website through a one-time link; this opens it, watches for the payment to land, and hands over. Logic lives in
+// studio/checkout.ts; this only wires.
+import type { Entity } from '@dcl/sdk/ecs'
+import type { StudioClient } from '../api/client'
+import { CHECKOUT_FAILED_LINE, CheckoutWatch, checkoutNext, priceLabel, WALL_NOT_FINALIZED, wallToggle } from '../studio/checkout'
+import { refusalText } from '../studio/copy'
+import type { LoopState, StudioLoop } from '../studio/loop'
+import { revisionKeyOf } from '../studio/state'
+import { worldButton } from './buttons'
+
+export type FinalizeDeps = {
+  client: Pick<StudioClient, 'finalizeQuote' | 'finalizeRenders' | 'checkoutUrl' | 'setWall'>
+  loop: () => Pick<StudioLoop, 'setCheckoutOpen' | 'refresh'> | null
+  webOrigin: string
+  openUrl(url: string): void
+  say(text: string): void
+  now(): number
+  redraw(): void
+}
+
+export function createFinalize(rig: Entity, half: number, deps: FinalizeDeps) {
+  const x = -half - 0.7
+  const watch = new CheckoutWatch()
+  let state: LoopState | null = null
+  let label: string | null = null // the Finalize button's price, for `quoteKey`
+  let quoteKey: string | null = null
+  let linking = false
+  let walling = false
+  let watching = false
+
+  const id = () => state?.detail?.design.id ?? null
+
+  async function finalize() {
+    const designId = id()
+    if (!designId || linking || !label) return
+    linking = true
+    try {
+      try { await deps.client.finalizeRenders(designId) } catch { /* the checkout page still works */ }
+      const url = await deps.client.checkoutUrl(checkoutNext(designId, null))
+      if (!url) return deps.say(CHECKOUT_FAILED_LINE)
+      deps.openUrl(url)
+      watch.open(designId, deps.now(), state?.detail ?? null)
+      watching = true
+      deps.loop()?.setCheckoutOpen(true)
+    } catch {
+      deps.say(CHECKOUT_FAILED_LINE)
+    } finally {
+      linking = false
+    }
+  }
+
+  async function toggleWall() {
+    const detail = state?.detail
+    const designId = id()
+    if (!detail || !designId || walling) return
+    walling = true
+    try {
+      const r = await deps.client.setWall(designId, { shown: !detail.wall.shown })
+      if (!r.ok) deps.say(r.body.code === 'not_finalized' ? WALL_NOT_FINALIZED : refusalText(r.body, new Date()).text)
+      deps.loop()?.refresh()
+    } catch {
+      deps.say(refusalText({}, new Date()).text)
+    } finally {
+      walling = false
+      deps.redraw()
+    }
+  }
+
+  const finalizeButton = worldButton(rig, { x, y: -0.4, z: -0.02 }, { w: 0.9, h: 0.18 }, () => void finalize())
+  const downloadButton = worldButton(rig, { x, y: -0.6, z: -0.02 }, { w: 0.9, h: 0.18 }, () => {
+    const designId = id()
+    if (designId) deps.openUrl(`${deps.webOrigin}/studio/${encodeURIComponent(designId)}`)
+  })
+  const wallButton = worldButton(rig, { x, y: -0.8, z: -0.02 }, { w: 0.9, h: 0.18 }, () => void toggleWall())
+  downloadButton.set('Download on Virvi', 'on')
+
+  async function fetchQuote(designId: string, key: string) {
+    quoteKey = key
+    let next: string | null = null
+    try {
+      const r = await deps.client.finalizeQuote(designId)
+      if (r.ok) next = priceLabel(r.body)
+    } catch { /* no button until the next revision */ }
+    if (quoteKey !== key) return
+    label = next
+    deps.redraw()
+  }
+
+  return {
+    update(s: LoopState) {
+      state = s
+      const detail = s.detail
+      if (watching) {
+        const settled = !!detail && detail.design.id === watch.designId && watch.settled(detail)
+        if (settled || !watch.isOpen(deps.now())) {
+          watching = false
+          watch.close()
+          deps.loop()?.setCheckoutOpen(false)
+          if (settled) { quoteKey = null; label = null }
+        }
+      }
+      const designId = detail?.design.id ?? null
+      const revKey = detail ? revisionKeyOf(detail) : null
+      const key = designId && revKey ? `${designId}|${revKey}` : null
+      if (key === null) { quoteKey = null; label = null }
+      else if (key !== quoteKey && s.view.stage !== 'finalized') void fetchQuote(designId!, key)
+    },
+    /** After the hologram's own redraw: show what applies. */
+    draw() {
+      const detail = state?.detail ?? null
+      const stage = state?.view.stage
+      const canFinalize = !!detail && !!revisionKeyOf(detail) && detail.activeJob?.type !== 'prompt' && stage !== 'finalized' && label !== null
+      finalizeButton.show(canFinalize)
+      if (canFinalize) finalizeButton.set(linking ? 'Opening checkout…' : `Finalize ${label}`, linking ? 'off' : 'on')
+      const wall = detail && stage ? wallToggle(detail, stage) : null
+      downloadButton.show(stage === 'finalized')
+      wallButton.show(!!wall)
+      if (wall) wallButton.set(wall.on ? `${wall.label}: on` : wall.label, !wall.toggle ? 'off' : wall.on ? 'on' : 'idle')
+    },
+  }
+}

@@ -17,6 +17,8 @@ const WALK_HOME_MS = 2_000
 
 export interface Virvi {
   apply(d: Direction): void
+  /** Say something over its head for a few seconds. */
+  say(text: string): void
 }
 
 export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
@@ -105,12 +107,15 @@ export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
     }
   })
 
+  const say = (text: string) => {
+    TextShape.getMutable(speech).text = text
+    speechLeft = SPEECH_MS
+  }
+
   return {
+    say,
     apply(d) {
-      if (d.say) {
-        TextShape.getMutable(speech).text = d.say
-        speechLeft = SPEECH_MS
-      }
+      if (d.say) say(d.say)
       wanted = { pose: d.mood.pose, face: d.mood.face }
       if (d.reveal) {
         const player = Transform.getOrNull(engine.PlayerEntity)?.position

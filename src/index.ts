@@ -13,6 +13,7 @@ import { createVirvi } from './scene/virvi'
 import { createHologram } from './scene/hologram'
 import { Director } from './studio/director'
 import { startStudioLoop, type StudioLoop } from './studio/loop'
+import { CHECKOUT_FAILED_LINE, topupNext } from './studio/checkout'
 import { mountPanel, openPanel, updatePanel } from './ui/panel'
 
 /** Signed fetch for the scene: keeps the real status (a non-2xx is not turned into a 200). */
@@ -50,7 +51,7 @@ export async function main() {
   const director = new Director()
   const virvi = createVirvi(layout.virvi, openPanel)
   let loop: StudioLoop | null = null
-  const hologram = createHologram(layout.hologram, { client, webOrigin: config.webOrigin, refresh: () => loop?.refresh(), openUrl })
+  const hologram = createHologram(layout.hologram, { client, webOrigin: config.webOrigin, refresh: () => loop?.refresh(), openUrl, loop: () => loop, say: virvi.say })
 
   loop = startStudioLoop(client, (state) => {
     const d = director.update(state, Date.now())
@@ -59,5 +60,14 @@ export async function main() {
     updatePanel(state, d.mood.line)
   }, { now: () => Date.now(), onTick: (fn) => engine.addSystem(() => fn()) })
 
-  mountPanel({ client, loop })
+  const topUp = async () => {
+    try {
+      const url = await client.checkoutUrl(topupNext(1))
+      if (url) openUrl(url)
+      else virvi.say(CHECKOUT_FAILED_LINE)
+    } catch {
+      virvi.say(CHECKOUT_FAILED_LINE)
+    }
+  }
+  mountPanel({ client, loop, onTopUp: () => void topUp() })
 }

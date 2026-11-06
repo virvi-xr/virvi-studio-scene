@@ -10,13 +10,17 @@ import { FrameCache, frameIndexAfterDrag, frameSrc, spinFrameCount } from '../st
 import type { LoopState } from '../studio/loop'
 import { checkUi, viewChoices, ViewAsks, viewStatus, type ViewChoice } from '../studio/views'
 import { worldButton, type WorldButton } from './buttons'
+import { createFinalize, type FinalizeDeps } from './finalize'
 import { HOLOGRAM } from './positions'
 
 export type HologramDeps = {
-  client: Pick<StudioClient, 'renders' | 'setRenders' | 'emoteCheck' | 'clipping'>
+  client: Pick<StudioClient, 'renders' | 'setRenders' | 'emoteCheck' | 'clipping'> & FinalizeDeps['client']
   webOrigin: string
   refresh(): void
   openUrl(url: string): void
+  /** Task 9: Finalize, Download and the wall toggle. */
+  loop: FinalizeDeps['loop']
+  say(text: string): void
 }
 
 const HOLD_FPS = 12
@@ -47,6 +51,7 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
   })
 
   let state: LoopState | null = null
+  const finalize = createFinalize(rig, half, { client: deps.client, loop: deps.loop, webOrigin: deps.webOrigin, openUrl: deps.openUrl, say: deps.say, now: () => Date.now(), redraw: () => redraw() })
   let category: string | null = null
   let picked: string | null = null // view key
   let frame = 0
@@ -263,13 +268,14 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
       clipButton.set('I see clipping', ui.clipDisabled ? 'off' : ui.state === 'clipping' ? 'on' : 'idle')
       if (!building) lines.push(...ui.lines)
     }
+    finalize.draw()
     dim = building
     showFrame()
     TextShape.getMutable(status).text = lines.join('\n')
   }
 
   return {
-    update(s: LoopState) { state = s; asks.polled(); redraw() },
+    update(s: LoopState) { state = s; asks.polled(); finalize.update(s); redraw() },
   }
 }
 
