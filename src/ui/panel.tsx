@@ -259,7 +259,7 @@ function PanelUi() {
       )}
 
       {studio && !showPicker && !inPeople && !inInvite && page && (
-        <UiEntity uiTransform={{ width: '100%', height: 440, flexDirection: 'column', justifyContent: 'flex-end', overflow: 'hidden', margin: { bottom: 8 } }}>
+        <UiEntity uiTransform={{ width: '100%', maxHeight: 440, flexDirection: 'column', overflow: 'hidden', margin: { bottom: 8 } }}>
           {page.hasEarlier && <Btn label="Earlier" onPress={() => { ui.page += 1 }} height={32} fontSize={16} />}
           {page.items.length === 0 && <Label value="Tell Virvi what you'd like to make." fontSize={18} color={C.muted} uiTransform={{ margin: { top: 8, bottom: 8 } }} />}
           {page.items.map((m) => (

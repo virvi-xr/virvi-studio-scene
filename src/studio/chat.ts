@@ -11,22 +11,33 @@ const STUDIO_STAGES: ReadonlySet<StudioView['stage']> = new Set(['no_design', 't
 export const showsStudio = (stage: StudioView['stage']): boolean => STUDIO_STAGES.has(stage)
 /** A paused account can't send a prompt or start a design. */
 export const promptsBlocked = (stage: StudioView['stage']): boolean => stage === 'paused'
-export const MESSAGE_CHARS = 280
+export const MESSAGE_CHARS = 360
 
 /** The website's new-design kinds and labels (vlm-v2 apps/web/src/lib/studio.ts KIND_CHOICES). */
 export const KIND_CHOICES: [StudioKind, string][] = [['wearable', 'Wearable'], ['emote', 'Emote'], ['scene', 'Building or furniture']]
 
 export const cut = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1)}…`)
 
+/** Cut at the last word boundary that fits (a single long word is hard-cut). */
+export function cutWords(text: string, max: number): string {
+  if (text.length <= max) return text
+  const head = text.slice(0, max - 1)
+  const space = head.lastIndexOf(' ')
+  return `${(space > max * 0.5 ? head.slice(0, space) : head).replace(/[\s,;:.\-–—]+$/, '')}…`
+}
+
+/** A button's width for its label: about 0.5 em a character plus padding, so the label never wraps. */
+export const buttonWidth = (label: string, fontSize: number): number => Math.ceil(label.length * fontSize * 0.5 + 30)
+
 /** Every message is cleaned of markdown and flattened to one paragraph, then cut: the panel shows a short version. */
-export const messageText = (m: Message): string => cut(plainText(m.text).replace(/\s+/g, ' ').trim(), MESSAGE_CHARS)
+export const messageText = (m: Message): string => cutWords(plainText(m.text).replace(/\s+/g, ' ').trim(), MESSAGE_CHARS)
 
 /**
  * React-ECS labels don't grow to fit wrapped text, so each bubble is given a height: an estimate of the wrapped lines
- * at this font size and width (about 0.55 em a character), at 1.35 lines.
+ * at this font size and width (about 0.47 em a character), at 1.35 lines.
  */
 export function bubbleHeight(text: string, fontSize: number, widthPx: number): number {
-  const perLine = Math.max(1, Math.floor(widthPx / (fontSize * 0.55)))
+  const perLine = Math.max(1, Math.floor(widthPx / (fontSize * 0.47)))
   const lines = Math.max(1, Math.ceil(text.length / perLine))
   return Math.ceil(lines * fontSize * 1.35)
 }

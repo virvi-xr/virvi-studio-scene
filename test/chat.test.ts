@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cut, messageText, bubbleHeight, plateSize, progressLines, promptsLine, outOfPrompts, switcherDesigns, proposalSlots, toggleSlot, promptBody, retryAction, KIND_CHOICES, MAX_PROMPT, showsStudio, promptsBlocked } from '../src/studio/chat'
+import { cut, cutWords, buttonWidth, messageText, bubbleHeight, plateSize, progressLines, promptsLine, outOfPrompts, switcherDesigns, proposalSlots, toggleSlot, promptBody, retryAction, KIND_CHOICES, MAX_PROMPT, showsStudio, promptsBlocked } from '../src/studio/chat'
 import type { Message, PublicDesign, Usage } from '../src/api/types'
 
 const msg = (role: Message['role'], text: string, proposal: Message['proposal'] = null): Message =>
@@ -18,7 +18,7 @@ describe('cut and messageText', () => {
   it('every message goes through plainText, flattened and cut to 280', () => {
     expect(messageText(msg('agent', '**Bold** and `code`'))).toBe('Bold and code')
     expect(messageText(msg('user', '# Agent Task: **Build** it'))).toBe('Agent Task: Build it')
-    expect(messageText(msg('agent', 'x'.repeat(900)))).toHaveLength(280)
+    expect(messageText(msg('agent', 'x'.repeat(900)))).toHaveLength(360)
     expect(messageText(msg('user', 'line one\n\nline two'))).toBe('line one line two')
   })
 })
@@ -132,5 +132,22 @@ describe('plateSize', () => {
   })
   it('counts each line of a multi-line text', () => {
     expect(plateSize('a\nb', 1, 2).height).toBeGreaterThan(plateSize('a', 1, 2).height)
+  })
+})
+
+describe('cutWords', () => {
+  it('cuts at the last space before the limit and adds an ellipsis', () => {
+    expect(cutWords('the checked locomotion views', 20)).toBe('the checked…')
+  })
+  it('leaves short text alone and hard-cuts a single long word', () => {
+    expect(cutWords('short', 20)).toBe('short')
+    expect(cutWords('x'.repeat(30), 10)).toBe('x'.repeat(9) + '…')
+  })
+})
+
+describe('buttonWidth', () => {
+  it('fits the label at its font size, plus padding, and grows with the label', () => {
+    expect(buttonWidth('Invite', 18)).toBeGreaterThan(6 * 18 * 0.45)
+    expect(buttonWidth('New design', 18)).toBeGreaterThan(buttonWidth('Invite', 18))
   })
 })

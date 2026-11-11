@@ -1,6 +1,7 @@
 // The panel's colours and its one button.
 import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { Color4 } from '@dcl/sdk/math'
+import { buttonWidth } from '../studio/chat'
 
 export const C = {
   bg: Color4.create(0.106, 0.09, 0.149, 0.94),
@@ -21,11 +22,11 @@ export function Btn(props: { label: string; onPress: () => void; disabled?: bool
   const bg = disabled ? C.card : primary ? C.accent : C.button
   return (
     <UiEntity
-      uiTransform={{ width: width ?? 'auto', height: height ?? 40, padding: { left: 14, right: 14 }, margin: { right: 8 }, alignItems: 'center', justifyContent: 'center' }}
+      uiTransform={{ width: width ?? buttonWidth(label, fontSize ?? 18), height: height ?? 40, flexShrink: 0, margin: { right: 8 }, alignItems: 'center', justifyContent: 'center' }}
       uiBackground={{ color: bg }}
       onMouseDown={() => { if (!disabled) onPress() }}
     >
-      <Label value={label} fontSize={fontSize ?? 18} color={disabled ? C.muted : primary ? C.onAccent : C.text} />
+      <Label value={label} fontSize={fontSize ?? 18} textWrap="nowrap" color={disabled ? C.muted : primary ? C.onAccent : C.text} />
     </UiEntity>
   )
 }

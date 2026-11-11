@@ -2,6 +2,7 @@
 import ReactEcs, { Input, UiEntity } from '@dcl/sdk/react-ecs'
 import { CANCEL_LABEL, MAX_NAME, RENAME_LABEL, SAVE_LABEL } from '../studio/rename'
 import { Btn, C } from './kit'
+import { cutWords } from '../studio/chat'
 
 const edit = { on: false, draft: '' }
 
@@ -45,12 +46,18 @@ export function Header(p: HeaderProps) {
     )
   }
   return (
-    <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', alignItems: 'center', margin: { bottom: 8 } }}>
-      {p.name && <Btn label={`${p.name} ▾`} onPress={p.onSwitcher} />}
-      {p.name && p.canRename && <Btn label={RENAME_LABEL} onPress={() => { edit.on = true; edit.draft = p.name ?? '' }} height={32} fontSize={16} />}
-      {p.hasDetail && p.canInvite && <Btn label={p.inInvite ? 'Back' : 'Invite'} primary={!p.inInvite} onPress={p.onInvite} />}
-      {p.hasDetail && !p.inInvite && <Btn label={p.inPeople ? 'Back' : 'People'} onPress={p.onPeople} />}
-      <Btn label="New design" onPress={p.onNew} disabled={p.busy} />
+    <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', margin: { bottom: 8 } }}>
+      {p.name && (
+        <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', alignItems: 'center', margin: { bottom: 6 } }}>
+          <Btn label={`${cutWords(p.name, 30)} ▾`} onPress={p.onSwitcher} />
+          {p.canRename && <Btn label={RENAME_LABEL} onPress={() => { edit.on = true; edit.draft = p.name ?? '' }} height={34} fontSize={16} />}
+        </UiEntity>
+      )}
+      <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', alignItems: 'center' }}>
+        {p.hasDetail && p.canInvite && <Btn label={p.inInvite ? 'Back' : 'Invite'} primary={!p.inInvite} onPress={p.onInvite} />}
+        {p.hasDetail && !p.inInvite && <Btn label={p.inPeople ? 'Back' : 'People'} onPress={p.onPeople} />}
+        <Btn label="New design" onPress={p.onNew} disabled={p.busy} />
+      </UiEntity>
     </UiEntity>
   )
 }
