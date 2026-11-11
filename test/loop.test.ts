@@ -457,4 +457,56 @@ describe('invites, people and losing access', () => {
     expect(updates[updates.length - 1]).toMatchObject({ lost: true, activeDesignId: null, detail: null, people: null })
     expect(loop.state().activeDesignId).toBeNull()
   })
+
+  it('404 with a lagging list: the lost id is not re-selected, lost is published once, no request per frame', async () => {
+    const c = fake()
+    const { frame, loop, clock, updates } = setup(c)
+    await frame()
+    c.design = async (id: string) => { c.calls.push(`design:${id}`); return { ok: false, status: 404, body: {} } as any }
+    // the list still contains 'new'
+    await frame(clock.t + 30_000)
+    expect(loop.state().activeDesignId).toBe('old') // newest listed that is not lost
+    await frame() // 'old' 404s too -> none left
+    expect(loop.state().activeDesignId).toBeNull()
+    expect(updates.filter((u) => u.lost)).toHaveLength(2) // once per id
+    c.calls.length = 0
+    await frame() // same instant: waits the usual delay
+    expect(c.calls).toEqual([])
+    await frame(clock.t + 30_000)
+    expect(c.calls.filter((x) => x.startsWith('design:'))).toEqual([]) // lost ids stay out
+    expect(updates.filter((u) => u.lost)).toHaveLength(2)
+  })
+
+  it('people never show another design on a full read that changes the active design', async () => {
+    const c = fake()
+    const { frame, loop, clock } = setup(c)
+    await frame()
+    expect(loop.state().people?.members[0].userId).toBe('u-new')
+    c.designList = [design('other', '2026-09-01')]
+    c.peopleOf = () => { throw new Error('x') }
+    loop.refresh({ full: true })
+    await frame(clock.t)
+    expect(loop.state().activeDesignId).toBe('other')
+    expect(loop.state().people).toBeNull()
+  })
+
+  it('refreshInvites() during an in-flight invites fetch is not overwritten', async () => {
+    const c = fake()
+    const { frame, loop, clock } = setup(c)
+    await frame()
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    const inv = c.myInvites
+    c.myInvites = async () => { await gate; return inv() }
+    loop.refreshInvites()
+    clock.fn!()
+    await new Promise((r) => setTimeout(r, 0))
+    loop.refreshInvites() // asked for again while the fetch is in flight
+    c.myInvites = inv
+    release()
+    await loop.settled()
+    c.social.length = 0
+    await frame()
+    expect(c.social).toContain('invites')
+  })
 })

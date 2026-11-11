@@ -64,6 +64,7 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
   let peopleFor: string | null = null // the design `people` belongs to
   let peopleStale = false
   let lost = false
+  const lostIds = new Set<string>() // designs that 404'd this visit: never picked again on their own
   let nextAt = 0
   let inFlight: Promise<void> | null = null
   let epoch = 0 // bumped by select: a step that started before it drops what it read
@@ -76,7 +77,7 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
     designs,
     activeDesignId,
     invites,
-    people,
+    people: peopleFor === activeDesignId ? people : null, // never another design's members
     lost,
   })
   const publish = () => onUpdate(state())
@@ -102,11 +103,11 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
 
     // Invites to the visitor: studio sign-in only (we are past the check above), independent of the design
     if (clock.now() >= invitesDueAt) {
+      invitesDueAt = clock.now() + INVITES_MS // before the await: a refreshInvites() during it stays asked for
       try {
         const r = await client.myInvites()
         if (r.ok) invites = r.body
       } catch { /* keep the last list */ }
-      invitesDueAt = clock.now() + INVITES_MS
     }
 
     const full = needFull || needsFullReread(lastFullAt, clock.now())
@@ -126,7 +127,7 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
       if (!r.ok) throw new Error('designs')
       designs = openDesigns(r.body)
       if (!picked || !designs.some((d) => d.id === activeDesignId)) {
-        activeDesignId = designs[0]?.id ?? null
+        activeDesignId = designs.find((d) => !lostIds.has(d.id))?.id ?? null
         picked = false
       }
     }
@@ -146,21 +147,25 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
         detail = null
         people = null
         peopleFor = null
+        const gone = activeDesignId
+        const announce = !lostIds.has(gone)
+        lostIds.add(gone)
         const list = await client.designs()
         if (stale()) return
         if (list.ok) {
           designs = openDesigns(list.body)
-          activeDesignId = designs[0]?.id ?? null
+          activeDesignId = designs.find((d) => !lostIds.has(d.id))?.id ?? null
           lastFullAt = clock.now()
         } else {
           activeDesignId = null
           needFull = true
         }
         picked = false
-        lost = true
+        lost = announce
         publish()
         lost = false
-        nextAt = clock.now()
+        // A new pick is read at once (each 404 adds an id, so this ends); with none left, wait the usual delay
+        nextAt = activeDesignId ? clock.now() : clock.now() + pollDelayMs(state().view, null, false)
         return
       }
       if (detail?.activeJob && !r.body.activeJob) needUsage = true // a prompt was used, or given back
@@ -194,7 +199,7 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
 
   return {
     state,
-    select(id) { epoch++; activeDesignId = id; picked = id !== null; detail = null; people = null; peopleFor = null; nextAt = 0; again = true; if (id === null) needFull = true },
+    select(id) { epoch++; if (id) lostIds.delete(id); activeDesignId = id; picked = id !== null; detail = null; people = null; peopleFor = null; nextAt = 0; again = true; if (id === null) needFull = true },
     refresh(opts) { if (opts?.full) needFull = true; nextAt = 0; again = true },
     refreshInvites() { invitesDueAt = 0; nextAt = 0; again = true },
     refreshPeople() { peopleStale = true; nextAt = 0; again = true },
