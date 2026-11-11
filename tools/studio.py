@@ -71,6 +71,15 @@ for o in meshes:
     mw = o.matrix_world.copy()
     o.parent = None
     o.matrix_world = mw
+# The work chairs' backs came on the desk side of the seats (sitting would face away from the monitors): put each back
+# on the far side of its seat, mirrored about the seat's centre (x 3.95). Skipped once the source has them right.
+SEAT_X = 3.95
+for o in meshes:
+    if o.name.startswith("57_Workchair_back"):
+        xs = [(o.matrix_world @ v.co).x for v in o.data.vertices]
+        cx = (min(xs) + max(xs)) / 2
+        if cx > SEAT_X:
+            o.data.transform(Matrix.Translation((2 * (SEAT_X - cx), 0, 0)))
 for o in [o for o in bpy.data.objects if o.type == "EMPTY"]:
     bpy.data.objects.remove(o, do_unlink=True)
 

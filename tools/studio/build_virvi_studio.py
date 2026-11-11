@@ -271,7 +271,8 @@ for idx,y in enumerate([-2.3,-.75,.80],1):
     box(f'54_Computer_monitor_blank_screen_{idx}',(5.157,y,1.59),(.018,.91,.53),'screen','full')
     box(f'55_Computer_monitor_stand_{idx}',(5.30,y,1.14),(.065,.065,.38),'dark_frame','full')
     cylinder(f'56_Workchair_seat_{idx}',(3.95,y,.69),.41,.14,'lounge',16,'full')
-    box(f'57_Workchair_back_{idx}',(4.35,y,1.13),(.12,.78,.74),'lounge','full')
+    # back on the far side of the seat from the desk, so a sitter faces the monitor (was 4.35, the desk side)
+    box(f'57_Workchair_back_{idx}',(3.55,y,1.13),(.12,.78,.74),'lounge','full')
     cylinder(f'58_Workchair_base_{idx}',(3.95,y,.45),.08,.38,'dark_frame',12,'full')
 
 # Two low polygon decorative blossom trees, kept *inside* the parcel.
