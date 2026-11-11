@@ -82,6 +82,7 @@ export class StudioClient {
   post<T>(path: string, body?: unknown): Promise<ApiResult<T>> { return this.request<T>('POST', path, body ?? {}) }
   delete<T>(path: string): Promise<ApiResult<T>> { return this.request<T>('DELETE', path) }
   put<T>(path: string, body: unknown): Promise<ApiResult<T>> { return this.request<T>('PUT', path, body) }
+  patch<T>(path: string, body: unknown): Promise<ApiResult<T>> { return this.request<T>('PATCH', path, body) }
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<ApiResult<T>> {
     const used = this.token
@@ -128,6 +129,7 @@ export class StudioClient {
   createDesign(kind: StudioKind, name?: string) {
     return this.post<PublicDesign>('/api/studio/designs', { kind, agent: 'codex', ...(name ? { name } : {}) })
   }
+  renameDesign(id: string, name: string) { return this.patch<PublicDesign>(`/api/studio/designs/${enc(id)}`, { name: name.trim() }) }
   prompt(id: string, body: unknown) { return this.post<any>(`/api/studio/designs/${enc(id)}/prompts`, body) }
   renders(id: string, body: unknown) { return this.post<any>(`/api/studio/designs/${enc(id)}/renders`, body) }
   setRenders(id: string, body: unknown) { return this.post<any>(`/api/studio/designs/${enc(id)}/set-renders`, body) }

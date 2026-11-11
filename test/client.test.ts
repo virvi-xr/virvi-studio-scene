@@ -227,6 +227,20 @@ describe('typed helpers', () => {
     await client.createDesign('emote')
     expect(JSON.parse(plainCalls[0].init.body!)).toEqual({ kind: 'emote', agent: 'codex' })
   })
+  it('renameDesign PATCHes the trimmed name to the design', async () => {
+    const { client, plainCalls } = setup()
+    await client.signIn()
+    await client.renameDesign('d/1', '  New name  ')
+    expect(plainCalls[0].init.method).toBe('PATCH')
+    expect(plainCalls[0].url).toBe('https://api.virvi.io/api/studio/designs/d%2F1')
+    expect(JSON.parse(plainCalls[0].init.body!)).toEqual({ name: 'New name' })
+  })
+  it('renameDesign without a pass is not_signed_in and sends nothing', async () => {
+    const { client, plainCalls } = setup()
+    const r = await client.renameDesign('d', 'x')
+    expect(r).toEqual({ ok: false, status: 0, body: { code: 'not_signed_in' } })
+    expect(plainCalls).toHaveLength(0)
+  })
   it('wall coerces limit and offset to safe integers', async () => {
     const { client, plainCalls } = setup()
     await client.wall(NaN, -3)

@@ -9,15 +9,17 @@ import type { LoopState, StudioLoop } from '../studio/loop'
 import { acceptRefusal, boxState, canPrompt, designLabel, nearbyInvitable, peopleRefusal, senderLabel, showSenders, VIEWER_NOTE, type NearbyPlayer } from '../studio/people'
 import { actionRefusal, LeaveConfirm, refusalToShow, topUpAllowed } from '../studio/roles'
 import { SpeechHold } from '../studio/speech'
+import { renameError } from '../studio/rename'
 import { pageMessages } from '../studio/state'
 import { Btn, C } from './kit'
+import { Header, resetRename } from './header'
 import { Invites } from './invites'
 import { KindPicker } from './kinds'
 import { PeopleView } from './people'
 import { Proposal } from './proposal'
 
 export type PanelDeps = {
-  client: Pick<StudioClient, 'prompt' | 'createDesign' | 'me' | 'inviteWallet' | 'acceptInvite' | 'declineInvite' | 'leave'>
+  client: Pick<StudioClient, 'prompt' | 'createDesign' | 'renameDesign' | 'me' | 'inviteWallet' | 'acceptInvite' | 'declineInvite' | 'leave'>
   loop: Pick<StudioLoop, 'select' | 'refresh' | 'refreshInvites' | 'refreshPeople' | 'answered'>
   webOrigin: string
   openUrl(url: string): void
@@ -52,7 +54,7 @@ export const openPanel = () => { ui.open = true }
 
 /** `line`: the director's stage line; `held`: a collaboration line, which the stage line can't replace for SPEECH_MS. */
 export function updatePanel(state: LoopState, line: string | null, held: string | null = null) {
-  if (ui.state?.activeDesignId !== state.activeDesignId) { ui.page = 0; ui.refusal = null; ui.people = false; ui.peopleRefusal = null; ui.leave.reset() }
+  if (ui.state?.activeDesignId !== state.activeDesignId) { ui.page = 0; ui.refusal = null; resetRename(); ui.people = false; ui.peopleRefusal = null; ui.leave.reset() }
   ui.state = state
   const now = Date.now()
   if (held !== null) { ui.line = held; ui.lineHold.hold(now) }
@@ -102,6 +104,17 @@ function create(kind: StudioKind) {
     if (typeof d?.id === 'string') deps.loop.select(d.id)
     deps.loop.refresh({ full: true })
   })
+}
+
+/** Validate and send a new name; true when it was saved (the loop re-reads so the switcher and header follow). */
+async function rename(name: string): Promise<boolean> {
+  const id = ui.state?.activeDesignId
+  if (!id || ui.sending) return false
+  const bad = renameError(name)
+  if (bad) { ui.refusal = { text: bad }; return false }
+  let ok = false
+  await act(() => deps.client.renameDesign(id, name), () => { ok = true; deps.loop.refresh({ full: true }) })
+  return ok
 }
 
 /** Accept or decline an invite; accepting selects its design. */
@@ -189,11 +202,8 @@ function PanelUi() {
       </UiEntity>
 
       {studio && (
-        <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', alignItems: 'center', margin: { bottom: 8 } }}>
-          {name && <Btn label={name} onPress={() => { ui.switcher = !ui.switcher }} />}
-          {detail && <Btn label={inPeople ? 'Back' : 'People'} onPress={togglePeople} />}
-          <Btn label="New design" onPress={() => { ui.picker = true; ui.switcher = false }} disabled={ui.sending || paused} />
-        </UiEntity>
+        <Header name={name} hasDetail={!!detail} inPeople={inPeople} canRename={role === 'owner'} busy={ui.sending || paused}
+          onSwitcher={() => { ui.switcher = !ui.switcher }} onPeople={togglePeople} onNew={() => { ui.picker = true; ui.switcher = false }} onSave={rename} />
       )}
       {studio && <Invites invites={s?.invites ?? []} busy={ui.sending} refusal={ui.inviteRefusal} onAccept={(i) => void answer(i, true)} onDecline={(i) => void answer(i, false)} />}
       {working && <Label value={working} fontSize={17} color={C.accent} uiTransform={{ width: '100%', margin: { bottom: 8 } }} />}
