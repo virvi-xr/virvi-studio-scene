@@ -130,11 +130,11 @@ describe('virvi.glb (the character contract)', () => {
       for (const v of s) expect(v, f).toBeCloseTo(f === 'happy' ? 1 : 0, 5)
     })
   })
-  it('stays under 4,500 triangles (the plan budgets 2,000–4,000 for Virvi)', () => {
+  it('stays under 5,000 triangles (the scene keeps 10,000 in all; the studio building takes about 3,700)', () => {
     let tris = 0
     for (const mesh of gltf.meshes)
       for (const p of mesh.primitives) tris += p.indices === undefined ? 0 : gltf.accessors[p.indices].count / 3
     expect(tris).toBeGreaterThan(0)
-    expect(tris).toBeLessThan(4500)
+    expect(tris).toBeLessThan(5000)
   })
 })

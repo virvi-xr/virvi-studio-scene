@@ -97,7 +97,7 @@ run in a browser preview.
 ## Changing Virvi
 
 Edit `tools/virvi_faces.py` (the 12 expressions) or `tools/virvi.py` (shapes, colours, animations), rebuild as above, run
-`npm test` (it checks the character contract and a 4,500-triangle cap), then `npm run build` and `npm run budget`.
+`npm test` (it checks the character contract and a 5,000-triangle cap), then `npm run build` and `npm run budget`.
 
 Body clips (`tools/virvi.py`, `body_actions`): idle, walk, run, wave, point, jump, sit, float, use_tech, sleep, think and sad.
 Poses are written in Virvi's body axes (the comment above `body_actions` says which way each sign turns) and sampled once

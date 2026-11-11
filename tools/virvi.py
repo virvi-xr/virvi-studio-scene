@@ -24,6 +24,7 @@ PREVIEW = ARGS[ARGS.index("--preview") + 1] if "--preview" in ARGS else None
 ANIM = ARGS[ARGS.index("--anim") + 1] if "--anim" in ARGS else None  # contact-sheet frames of every body clip
 ANIM_CLIPS = ARGS[ARGS.index("--clips") + 1].split(",") if "--clips" in ARGS else None
 NO_EXPORT = "--no-export" in ARGS
+ANIM_HEAD = "--anim-head" in ARGS  # frame the contact sheet on the head (to check the ears)
 
 if not os.path.exists(ATLAS):
     raise SystemExit("models/virvi-faces.png is missing: run python3 tools/virvi_faces.py first")
@@ -100,9 +101,13 @@ BONES = [
     ("thigh.R", "hips", (-0.05, 0, 0.15), (-0.05, 0, 0.1)),
     ("shin.R", "thigh.R", (-0.05, 0, 0.1), (-0.05, 0, 0.05)),
     ("foot.R", "shin.R", (-0.05, 0, 0.05), (-0.05, -0.06, 0.02)),
-    ("tail.1", "hips", (0, 0.07, 0.17), (0.05, 0.15, 0.19)),
-    ("tail.2", "tail.1", (0.05, 0.15, 0.19), (0.11, 0.19, 0.13)),
+    # the tail bones follow TAIL_PATH: tail.2 starts where its half of the tail mesh does
+    ("tail.1", "hips", (0, 0.07, 0.17), (0.0688, 0.1775, 0.15)),
+    ("tail.2", "tail.1", (0.0688, 0.1775, 0.15), (0.17, 0.15, 0.1)),
 ]
+
+# The tail's centre line (a cubic Bezier): out of the back, up, round to Virvi's left and down to the orb
+TAIL_PATH = ((0, 0.05, 0.17), (0.01, 0.19, 0.2), (0.12, 0.22, 0.09), (0.17, 0.15, 0.1))
 
 
 def build_armature():
@@ -279,9 +284,147 @@ def face_patch(name, mat, cell, n=5):
     return ob
 
 
+def finish(ob, smooth=True):
+    """Replace ob's data with its evaluated mesh (modifiers applied), shaded smooth."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    old = ob.data
+    ob.modifiers.clear()
+    ob.data = me
+    bpy.data.meshes.remove(old)
+    for p in me.polygons:
+        p.use_smooth = smooth
+
+
+def tri_count(ob):
+    return sum(len(p.vertices) - 2 for p in ob.data.polygons)
+
+
+def blob(name, parts, mat, tris, voxel=0.005, smooth_iter=6, fix=None):
+    """One soft surface from overlapping primitives: joined, voxel-remeshed (so they fuse with no seams), smoothed, then
+    decimated to about `tris` triangles. parts: (builder, location, scale, rotation). fix(verts) runs before decimating."""
+    obs = [shape(f"{name}_p{i}", b, mat, loc, sc, rot) for i, (b, loc, sc, rot) in enumerate(parts)]
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in obs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = obs[0]
+    bpy.ops.object.join()
+    ob = bpy.context.view_layer.objects.active
+    ob.name = name
+    r = ob.modifiers.new("remesh", "REMESH")
+    r.mode = "VOXEL"
+    r.voxel_size = voxel
+    s = ob.modifiers.new("smooth", "SMOOTH")
+    s.factor = 0.6
+    s.iterations = smooth_iter
+    finish(ob)
+    if fix:
+        fix(ob.data.vertices)
+    d = ob.modifiers.new("decimate", "DECIMATE")
+    d.ratio = min(1.0, tris / max(1, tri_count(ob)))
+    finish(ob)
+    ob.data.materials.clear()
+    ob.data.materials.append(mat)
+    return ob
+
+
+def tube(name, pts, radii, mat, seg=10, fluff=0.1, phase=0.0):
+    """A tube through pts (each ring perpendicular to the path) with the given radius per point, ends capped. `fluff`
+    ripples the radius around each ring like clumps of fur."""
+    bm = bmesh.new()
+    rings = []
+    up = Vector((0, 0, 1))
+    for j, p in enumerate(pts):
+        p = Vector(p)
+        t = (Vector(pts[min(j + 1, len(pts) - 1)]) - Vector(pts[max(j - 1, 0)])).normalized()
+        side = t.cross(up)
+        if side.length < 1e-4:
+            side = t.cross(Vector((1, 0, 0)))
+        side.normalize()
+        n = side.cross(t).normalized()
+        ring = []
+        for i in range(seg):
+            a = 2 * math.pi * i / seg
+            r = radii[j] * (1 + fluff * math.sin(4 * a + 2.1 * j + phase))
+            ring.append(bm.verts.new(p + (side * math.cos(a) + n * math.sin(a)) * r))
+        rings.append(ring)
+    for a, b in zip(rings, rings[1:]):
+        for i in range(seg):
+            bm.faces.new((a[i], a[(i + 1) % seg], b[(i + 1) % seg], b[i]))
+    for ring, p in ((rings[0], pts[0]), (rings[-1], pts[-1])):
+        c = bm.verts.new(Vector(p))
+        for i in range(seg):
+            bm.faces.new((c, ring[(i + 1) % seg], ring[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(mat)
+    for p in me.polygons:
+        p.use_smooth = True
+    ob = bpy.data.objects.new(name, me)
+    scene.collection.objects.link(ob)
+    return ob
+
+
+def bezier(p0, p1, p2, p3, n):
+    out = []
+    for i in range(n + 1):
+        t = i / n
+        out.append(tuple((1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * d for a, b, c, d in zip(p0, p1, p2, p3)))
+    return out
+
+
+def ear_leaf(seg=10, rings=7, buried=0.35):
+    """A big cupped leaf of an ear, z 0 (where it meets the head) to 1 (the tip), flattened front to back. It starts
+    `buried` below 0 so its base stays inside the head however the ear turns."""
+    def build(bm):
+        prev = None
+        for j in range(rings + 1):
+            t = j / rings
+            z = -buried + (1 + buried) * t
+            w = max(0.0, (1 - t)) ** 0.8 * (1 + 0.7 * t)  # wide base, a bulge, a pointed tip
+            ring = []
+            for i in range(seg):
+                a = 2 * math.pi * i / seg
+                x, y = math.cos(a) * w, math.sin(a) * w * 0.35
+                if y < 0:
+                    y *= 0.4  # the front is shallower: a cup
+                ring.append(bm.verts.new((x * (1 - 0.15 * t), y + 0.25 * t * t, z)))
+            if prev:
+                for i in range(seg):
+                    bm.faces.new((prev[i], prev[(i + 1) % seg], ring[(i + 1) % seg], ring[i]))
+            else:
+                bm.faces.new(list(reversed(ring)))
+            prev = ring
+        tip = bm.verts.new((0, 0.25, 1.0))
+        for i in range(seg):
+            bm.faces.new((prev[i], prev[(i + 1) % seg], tip))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return build
+
+
+def cone(seg=8):
+    return lambda bm: bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=1.0, radius2=0.0, depth=1.0)
+
+
+def keep_face_round(verts):
+    """Where the face patches sit, hold the fused head on (just inside) its ellipsoid so the painted face never sinks."""
+    for v in verts:
+        d = v.co - HEAD_C
+        n = Vector((d.x / HEAD_R.x, d.y / HEAD_R.y, d.z / HEAD_R.z))
+        r = n.length
+        if r < 1e-6:
+            continue
+        az = math.degrees(math.atan2(n.x, -n.y))
+        el = math.degrees(math.asin(max(-1, min(1, n.z / r))))
+        if abs(az) < 58 and -42 < el < 32 and r > 0.985:
+            k = 0.985 / r
+            v.co = HEAD_C + Vector((d.x * k, d.y * k, d.z * k))
+
+
 def build_meshes(arm_ob):
     fur = material("virvi_fur", (0.95, 0.95, 0.98, 1), roughness=0.9)
-    fur_shade = material("virvi_fur_shade", (0.86, 0.86, 0.93, 1), roughness=0.95)
     ear = material("virvi_ear", (0.09, 0.05, 0.32, 1), emission=0.35, emit_color=(0.32, 0.14, 0.9, 1), roughness=0.2)
     ear_in = material("virvi_ear_inner", (0.2, 0.55, 1.0, 1), emission=1.3, emit_color=(0.25, 0.6, 1.0, 1), roughness=0.15)
     jacket = material("virvi_jacket", (0.025, 0.025, 0.04, 1), roughness=0.35)
@@ -297,55 +440,80 @@ def build_meshes(arm_ob):
         objs.append(ob)
         return ob
 
-    # head: a big round head with fluffy cheeks and a tuft on top
-    add(shape("head_mesh", sphere(22, 14), fur, tuple(HEAD_C), tuple(HEAD_R)), "head")
-    for side, sx in (("L", 1), ("R", -1)):
-        for k, (dz, ang, sc) in enumerate(((-0.045, 82, 0.062), (-0.08, 100, 0.052), (-0.01, 65, 0.045))):
-            add(shape(f"cheek_{side}{k}", lambda bm: bmesh.ops.create_cone(bm, cap_ends=True, segments=5, radius1=1.0, radius2=0.0, depth=1.0),
-                      fur, (sx * 0.165, -0.01, HEAD_C.z + dz), (sc * 0.6, sc * 0.6, sc * 1.5), (0, sx * ang, 0)), "head")
-    for k, (dx, ang) in enumerate(((0, 0), (0.035, 25), (-0.035, -25))):
-        add(shape(f"tuft{k}", lambda bm: bmesh.ops.create_cone(bm, cap_ends=True, segments=5, radius1=1.0, radius2=0.0, depth=1.0),
-                  fur, (dx, -0.02, HEAD_C.z + 0.155), (0.028, 0.022, 0.06), (-15, ang, 0)), "head")
-
-    # ears: violet with a glowing inner, white fluff at the base
-    for side, sx in (("L", 1), ("R", -1)):
-        base = (sx * 0.1, 0.005, 0.57)
-        add(shape(f"ear_{side}", ear_cone(10), ear, base, (0.112, 0.04, 0.215), (8, sx * 26, 0)), f"ear.{side}")
-        add(shape(f"ear_in_{side}", ear_cone(10), ear_in, (base[0], base[1] - 0.016, base[2] + 0.015), (0.082, 0.012, 0.175), (8, sx * 26, 0)), f"ear.{side}")
-        add(shape(f"ear_fluff_{side}", sphere(8, 6), fur, (base[0], base[1] - 0.008, base[2] + 0.012), (0.062, 0.042, 0.045)), "head")
-
-    # body: black tech jacket with a white collar, the glowing V logo, a cyan trim and a small backpack
-    add(shape("jacket", capsule(14, 8, half=0.45, taper=0.22), sleeve, (0, 0, 0.245), (0.078, 0.064, 0.066)), "chest")
-    add(shape("shirt", sphere(12, 8), jacket, (0, -0.042, 0.255), (0.05, 0.03, 0.062)), "chest")
+    # head: one fused surface: the round head, swept cheek ruffs, a crest of fur on top, a soft nape
+    parts = [(sphere(24, 16), tuple(HEAD_C), tuple(HEAD_R), (0, 0, 0))]
     for sx in (1, -1):
-        add(shape(f"edge_{sx}", sphere(6, 4), glow, (sx * 0.05, -0.058, 0.25), (0.004, 0.004, 0.055)), "chest")
-    add(shape("collar", torus(0.062, 0.022, 16, 6), sleeve, (0, -0.004, 0.33)), "chest")
-    add(shape("logo", flat([(-0.03, -0.0725, 0.292), (0.03, -0.0725, 0.292), (0, -0.0725, 0.245)]), glow, smooth=False), "chest")
+        for dz, ang, length, r, dy in ((-0.015, 78, 0.11, 0.055, 0.0), (-0.06, 100, 0.12, 0.058, 0.01), (-0.1, 124, 0.095, 0.048, 0.0),
+                                       (0.035, 58, 0.075, 0.042, 0.015), (-0.04, 90, 0.1, 0.05, 0.05)):
+            # a cone pointing out and down from the side of the head; its base sits inside the head
+            parts.append((cone(8), (sx * (0.13 + length * 0.35 * math.sin(math.radians(ang))), dy, HEAD_C.z + dz - length * 0.35 * math.cos(math.radians(ang)) * 0.5),
+                          (r, r * 0.8, length), (0, sx * ang, 0)))
+    for dx, ang, h in ((0, -12, 0.07), (0.035, 20, 0.055), (-0.035, -38, 0.05)):
+        parts.append((cone(8), (dx, -0.02, HEAD_C.z + 0.14), (0.03, 0.026, h), (-25, ang, 0)))
+    parts.append((sphere(12, 8), (0, 0.06, HEAD_C.z - 0.08), (0.13, 0.08, 0.07), (0, 0, 0)))
+    add(blob("head_mesh", parts, fur, 720, voxel=0.0045, smooth_iter=5, fix=keep_face_round), "head")
+
+    # ears: big cupped leaves rooted in the head (their bases buried, so a wiggle never opens a gap), each with a
+    # glowing inner and a tuft of white fur at the root that moves with the ear
+    for side, sx in (("L", 1), ("R", -1)):
+        base = (sx * 0.095, 0.01, 0.585)
+        tilt = (6, sx * 24, 0)
+        add(shape(f"ear_{side}", ear_leaf(10, 7), ear, base, (0.11, 0.05, 0.22), tilt), f"ear.{side}")
+        add(shape(f"ear_in_{side}", ear_leaf(8, 5, buried=0.0), ear_in, (base[0] + sx * 0.003, base[1] - 0.012, base[2] + 0.02), (0.075, 0.02, 0.17), tilt), f"ear.{side}")
+        add(blob(f"ear_fluff_{side}", [
+            (cone(6), (base[0] + sx * 0.012, base[1] - 0.02, base[2] + 0.03), (0.03, 0.02, 0.07), (-10, sx * 8, 0)),
+            (cone(6), (base[0] - sx * 0.02, base[1] - 0.018, base[2] + 0.02), (0.026, 0.02, 0.06), (-10, -sx * 18, 0)),
+            (sphere(8, 6), (base[0], base[1] - 0.005, base[2]), (0.05, 0.03, 0.03), (0, 0, 0)),
+        ], fur, 70, voxel=0.004, smooth_iter=3), f"ear.{side}")
+
+    # body: the jacket fused with its hood roll and puffy shoulders (no collar ring), the black shirt and V in front
+    hood = lambda bm: (torus(0.058, 0.024, 16, 6)(bm), bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.y < -0.02], context="VERTS"))
+    add(blob("jacket", [
+        (capsule(14, 8, half=0.45, taper=0.22), (0, 0, 0.245), (0.078, 0.064, 0.066), (0, 0, 0)),
+        (hood, (0, 0.012, 0.325), (1, 1, 1), (0, 0, 0)),
+        (sphere(10, 6), (0.072, 0, 0.3), (0.038, 0.036, 0.032), (0, 0, 0)),
+        (sphere(10, 6), (-0.072, 0, 0.3), (0.038, 0.036, 0.032), (0, 0, 0)),
+    ], sleeve, 340, voxel=0.005, smooth_iter=4), "chest")
+    add(shape("shirt", sphere(12, 8), jacket, (0, -0.044, 0.255), (0.048, 0.03, 0.06)), "chest")
+    for sx in (1, -1):
+        add(shape(f"edge_{sx}", sphere(6, 4), glow, (sx * 0.049, -0.06, 0.25), (0.004, 0.004, 0.055)), "chest")
+    add(shape("logo", flat([(-0.03, -0.0745, 0.292), (0.03, -0.0745, 0.292), (0, -0.0745, 0.245)]), glow, smooth=False), "chest")
     add(shape("pack", sphere(10, 6), jacket, (0, 0.085, 0.255), (0.07, 0.04, 0.065)), "chest")
     add(shape("pack_stripe", sphere(6, 4), glow, (0, 0.122, 0.255), (0.045, 0.006, 0.012)), "chest")
     add(shape("shorts", capsule(12, 6, half=0.2), sleeve, (0, 0, 0.155), (0.085, 0.068, 0.04)), "hips")
 
-    # arms: white sleeves, black cuffs, white paws with glowing pads
+    # arms: puffy sleeves, black cuffs with a glowing ring, mitten paws with a thumb
     for side, sx in (("L", 1), ("R", -1)):
-        add(shape(f"sleeve_{side}", capsule(10, 6, half=0.6, taper=0.15), sleeve, (sx * 0.108, -0.005, 0.262), (0.028, 0.028, 0.03), (0, sx * 14, 0)), f"upper_arm.{side}")
-        add(shape(f"cuff_{side}", torus(0.024, 0.01, 10, 4), jacket, (sx * 0.12, -0.005, 0.218), (1, 1, 1), (0, sx * 12, 0)), f"forearm.{side}")
-        add(shape(f"cuff_glow_{side}", torus(0.026, 0.003, 10, 3), glow, (sx * 0.12, -0.005, 0.212), (1, 1, 1), (0, sx * 12, 0)), f"forearm.{side}")
-        add(shape(f"paw_{side}", sphere(10, 6), fur, (sx * 0.124, -0.008, 0.19), (0.027, 0.026, 0.029)), f"hand.{side}")
-        add(shape(f"pad_{side}", sphere(6, 4), glow, (sx * 0.124, -0.033, 0.186), (0.013, 0.004, 0.012)), f"hand.{side}")
+        add(shape(f"sleeve_{side}", capsule(10, 6, half=0.6, taper=0.2), sleeve, (sx * 0.108, -0.005, 0.262), (0.03, 0.03, 0.031), (0, sx * 14, 0)), f"upper_arm.{side}")
+        add(shape(f"cuff_{side}", torus(0.024, 0.011, 10, 4), jacket, (sx * 0.12, -0.005, 0.218), (1, 1, 1), (0, sx * 12, 0)), f"forearm.{side}")
+        add(shape(f"cuff_glow_{side}", torus(0.027, 0.003, 10, 3), glow, (sx * 0.12, -0.005, 0.211), (1, 1, 1), (0, sx * 12, 0)), f"forearm.{side}")
+        add(blob(f"paw_{side}", [
+            (sphere(10, 6), (sx * 0.124, -0.008, 0.188), (0.028, 0.025, 0.031), (0, 0, 0)),
+            (sphere(8, 5), (sx * 0.112, -0.03, 0.195), (0.011, 0.011, 0.014), (0, 0, 0)),
+        ], fur, 90, voxel=0.0035, smooth_iter=2), f"hand.{side}")
+        add(shape(f"pad_{side}", sphere(6, 4), glow, (sx * 0.126, -0.032, 0.182), (0.012, 0.004, 0.011)), f"hand.{side}")
 
-    # legs and sneakers: black with a white band and a glowing sole
+    # legs and chunky sneakers: a toe cap and heel fused onto the shoe, a white band, a glowing sole
     for side, sx in (("L", 1), ("R", -1)):
-        add(shape(f"leg_{side}", capsule(8, 4, half=0.8), fur, (sx * 0.05, 0, 0.1), (0.03, 0.03, 0.03)), f"thigh.{side}")
-        add(shape(f"shoe_{side}", sphere(12, 6), jacket, (sx * 0.055, -0.016, 0.04), (0.05, 0.08, 0.038)), f"foot.{side}")
-        add(shape(f"shoe_band_{side}", sphere(10, 5), sleeve, (sx * 0.055, -0.01, 0.066), (0.04, 0.056, 0.02)), f"foot.{side}")
-        add(shape(f"sole_{side}", sphere(12, 4), glow, (sx * 0.055, -0.016, 0.01), (0.053, 0.083, 0.01)), f"foot.{side}")
+        add(shape(f"leg_{side}", capsule(8, 4, half=0.8), fur, (sx * 0.05, 0, 0.1), (0.031, 0.031, 0.03)), f"thigh.{side}")
+        add(blob(f"shoe_{side}", [
+            (sphere(12, 6), (sx * 0.055, -0.012, 0.042), (0.048, 0.07, 0.036), (0, 0, 0)),
+            (sphere(10, 6), (sx * 0.055, -0.06, 0.032), (0.044, 0.04, 0.03), (0, 0, 0)),
+            (sphere(8, 5), (sx * 0.055, 0.04, 0.036), (0.04, 0.03, 0.032), (0, 0, 0)),
+        ], jacket, 150, voxel=0.004, smooth_iter=3), f"foot.{side}")
+        add(shape(f"shoe_band_{side}", sphere(10, 5), sleeve, (sx * 0.055, -0.006, 0.068), (0.042, 0.058, 0.018)), f"foot.{side}")
+        add(shape(f"sole_{side}", sphere(12, 4), glow, (sx * 0.055, -0.016, 0.01), (0.054, 0.088, 0.01)), f"foot.{side}")
 
-    # tail: a fluffy curl ending in the glowing orb
-    for k, (p, s, bone) in enumerate((((0.015, 0.085, 0.175), 0.035, "tail.1"), ((0.045, 0.13, 0.185), 0.04, "tail.1"),
-                                     ((0.085, 0.17, 0.17), 0.04, "tail.2"))):
-        add(shape(f"tail_{k}", sphere(10, 6), fur_shade if k == 2 else fur, p, (s, s, s)), bone)
-    add(shape("tail_orb", sphere(16, 10), orb, (0.12, 0.2, 0.095), (0.078, 0.078, 0.078)), "tail.2")
-    add(shape("tail_core", sphere(8, 6), core, (0.12, 0.2, 0.095), (0.03, 0.03, 0.03)), "tail.2")
+    # tail: one big fluffy sweep (up and round to Virvi's left), split at the tail.2 joint, carrying a big orb
+    path = bezier(TAIL_PATH[0], TAIL_PATH[1], TAIL_PATH[2], TAIL_PATH[3], 12)
+    radius = [0.026 + 0.04 * math.sin(math.pi * min(1.0, 0.15 + i / 12 * 0.95)) ** 0.7 for i in range(13)]
+    add(tube("tail_1", path[:7], radius[:7], fur, seg=11, fluff=0.16), "tail.1")
+    add(tube("tail_2", path[6:], radius[6:], fur, seg=11, fluff=0.16, phase=12.6), "tail.2")
+    add(shape("tail_joint", sphere(10, 6), fur, path[6], (radius[6] * 1.02,) * 3), "tail.1")
+    tip = Vector(path[-1])
+    orb_c = (tip.x + 0.06, tip.y - 0.01, 0.092)
+    add(shape("tail_orb", sphere(14, 9), orb, orb_c, (0.09, 0.09, 0.09)), "tail.2")
+    add(shape("tail_core", sphere(8, 6), core, orb_c, (0.032, 0.032, 0.032)), "tail.2")
 
     quads = []
     for i, name in enumerate(FACES):
@@ -765,7 +933,10 @@ def render_anim(arm_ob, quads, out_dir, per_clip=4, view=(-0.35, -0.94, 0.12), c
     """Renders per_clip evenly spaced frames of each body clip into out_dir/<clip>_<i>.png."""
     os.makedirs(out_dir, exist_ok=True)
     cam = render_setup(320)
-    aim(cam, view, dist=2.2, target=(0, 0.0, 0.42))
+    if ANIM_HEAD:
+        aim(cam, (-0.5, -0.8, 0.35), dist=1.1, target=(0, 0.02, 0.56))
+    else:
+        aim(cam, view, dist=2.2, target=(0, 0.0, 0.42))
     holo = holo_panel()
     holo.location = HOLO_AT
     for name, (act, frames) in CLIPS.items():
