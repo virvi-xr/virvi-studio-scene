@@ -9,6 +9,9 @@ import { getPlayer } from '@dcl/sdk/players'
 import { readConfig, type SceneConfig } from './config'
 import { StudioClient, type Fetcher } from './api/client'
 import { buildLayout } from './scene/layout'
+import { trackPlayers, playersHere, meWallet } from './scene/players'
+import { InviteNotices } from './studio/people'
+import { inviteSay, LOST_LINE } from './studio/roles'
 import { createVirvi } from './scene/virvi'
 import { createWall } from './scene/wall'
 import { createHologram } from './scene/hologram'
@@ -57,12 +60,16 @@ export async function main() {
   const hologram = createHologram(layout.hologram, { client, webOrigin: config.webOrigin, refresh: () => loop?.refresh(), openUrl, loop: () => loop, say: virvi.say, onWallChange: () => wall?.refresh() })
   wall = createWall(layout.wallFrames, { client, showEntry: (e) => hologram.showWallEntry(e), refreshShown: (es) => hologram.refreshWallEntry(es), now: () => Date.now() })
 
+  trackPlayers()
+  const notices = new InviteNotices()
   loop = startStudioLoop(client, (state) => {
     const d = director.update(state, Date.now())
     virvi.apply(d)
     hologram.update(state)
     if (topWatch.active && topWatch.check(state.usage, Date.now()) === 'done') { topWatch.close(); loop?.watchUsage(false) }
     updatePanel(state, d.mood.line)
+    for (const i of notices.take(state.invites)) virvi.say(inviteSay(i))
+    if (state.lost) virvi.say(LOST_LINE)
   }, { now: () => Date.now(), onTick: (fn) => engine.addSystem(() => fn()) })
 
   let toppingUp = false
@@ -81,5 +88,5 @@ export async function main() {
       toppingUp = false
     }
   }
-  mountPanel({ client, loop, onTopUp: () => void topUp() })
+  mountPanel({ client, loop, webOrigin: config.webOrigin, openUrl, players: playersHere, meWallet, onTopUp: () => void topUp() })
 }

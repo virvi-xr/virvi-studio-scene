@@ -4,7 +4,7 @@
 import type { Entity } from '@dcl/sdk/ecs'
 import type { StudioClient } from '../api/client'
 import { CHECKOUT_FAILED_LINE, CheckoutWatch, checkoutNext, hasReadyPackage, priceLabel, showFinalize, WALL_NOT_FINALIZED, wallToggle } from '../studio/checkout'
-import { refusalText } from '../studio/copy'
+import { actionRefusal, holoControls } from '../studio/roles'
 import type { LoopState, StudioLoop } from '../studio/loop'
 import { isFinalized, revisionKeyOf } from '../studio/state'
 import { worldButton } from './buttons'
@@ -59,11 +59,11 @@ export function createFinalize(rig: Entity, half: number, deps: FinalizeDeps) {
     walling = true
     try {
       const r = await deps.client.setWall(designId, { shown: !detail.wall.shown })
-      if (!r.ok) deps.say(r.body.code === 'not_finalized' ? WALL_NOT_FINALIZED : refusalText(r.body, new Date()).text)
+      if (!r.ok) deps.say(r.body.code === 'not_finalized' ? WALL_NOT_FINALIZED : actionRefusal(r.body, new Date()).text)
       deps.loop()?.refresh()
       if (r.ok) deps.onWallChange?.()
     } catch {
-      deps.say(refusalText({}, new Date()).text)
+      deps.say(actionRefusal({}, new Date()).text)
     } finally {
       walling = false
       deps.redraw()
@@ -110,7 +110,7 @@ export function createFinalize(rig: Entity, half: number, deps: FinalizeDeps) {
       const revKey = detail ? revisionKeyOf(detail) : null
       const key = designId && revKey ? `${designId}|${revKey}` : null
       if (key === null) { quoteKey = null; label = null }
-      else if (key !== quoteKey && !isFinalized(detail!)) void fetchQuote(designId!, key)
+      else if (key !== quoteKey && !isFinalized(detail!) && holoControls(detail!.role).finalize) void fetchQuote(designId!, key)
     },
     /** A wall entry has the hologram: none of the visitor's own buttons apply. */
     hide() {
@@ -121,10 +121,11 @@ export function createFinalize(rig: Entity, half: number, deps: FinalizeDeps) {
     /** After the hologram's own redraw: show what applies. */
     draw() {
       const detail = state?.detail ?? null
-      const canFinalize = showFinalize(detail, label)
+      const ctl = holoControls(detail?.role ?? null)
+      const canFinalize = ctl.finalize && showFinalize(detail, label)
       finalizeButton.show(canFinalize)
       if (canFinalize) finalizeButton.set(linking ? 'Opening checkout…' : `Finalize ${label}`, linking ? 'off' : 'on')
-      const wall = detail ? wallToggle(detail) : null
+      const wall = detail && ctl.wall ? wallToggle(detail) : null
       downloadButton.show(!!detail && hasReadyPackage(detail))
       wallButton.show(!!wall)
       if (wall) wallButton.set(wall.on ? `${wall.label}: on` : wall.label, !wall.toggle ? 'off' : wall.on ? 'on' : 'idle')

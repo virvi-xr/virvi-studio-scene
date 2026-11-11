@@ -2,18 +2,27 @@
 // and sends what the visitor does through the client, then asks the loop to re-read.
 import ReactEcs, { Input, Label, ReactEcsRenderer, UiEntity } from '@dcl/sdk/react-ecs'
 import type { StudioClient } from '../api/client'
-import type { StudioKind } from '../api/types'
+import type { MyInvite, StudioKind } from '../api/types'
 import { MAX_PROMPT, messageText, outOfPrompts, promptBody, promptsBlocked, promptsLine, proposalSlots, retryAction, showsStudio, switcherDesigns, toggleSlot } from '../studio/chat'
-import { PAUSED_NOTE, refusalText } from '../studio/copy'
+import { PAUSED_NOTE } from '../studio/copy'
 import type { LoopState, StudioLoop } from '../studio/loop'
+import { acceptRefusal, boxState, canPrompt, designLabel, nearbyInvitable, peopleRefusal, senderLabel, showSenders, VIEWER_NOTE, type NearbyPlayer } from '../studio/people'
+import { actionRefusal, LeaveConfirm } from '../studio/roles'
 import { pageMessages } from '../studio/state'
 import { Btn, C } from './kit'
+import { Invites } from './invites'
 import { KindPicker } from './kinds'
+import { PeopleView } from './people'
 import { Proposal } from './proposal'
 
 export type PanelDeps = {
-  client: Pick<StudioClient, 'prompt' | 'createDesign'>
-  loop: Pick<StudioLoop, 'select' | 'refresh'>
+  client: Pick<StudioClient, 'prompt' | 'createDesign' | 'me' | 'inviteWallet' | 'acceptInvite' | 'declineInvite' | 'leave'>
+  loop: Pick<StudioLoop, 'select' | 'refresh' | 'refreshInvites' | 'refreshPeople'>
+  webOrigin: string
+  openUrl(url: string): void
+  /** Players in the scene and the local player's wallet (scene/players.ts). */
+  players: () => NearbyPlayer[]
+  meWallet: () => string | null
   /** Task 9: the top-up checkout. The button shows only once this is wired. */
   onTopUp?: () => void
 }
@@ -28,6 +37,10 @@ const ui = {
   refusal: null as { text: string; action?: 'topup' | 'fix' } | null,
   picker: false,
   switcher: false,
+  people: false,
+  peopleRefusal: null as string | null,
+  inviteRefusal: null as string | null,
+  leave: new LeaveConfirm(),
   ticks: { messageId: '', ticked: [] as string[] },
 }
 
@@ -36,7 +49,7 @@ let deps: PanelDeps
 export const openPanel = () => { ui.open = true }
 
 export function updatePanel(state: LoopState, line: string | null) {
-  if (ui.state?.activeDesignId !== state.activeDesignId) { ui.page = 0; ui.refusal = null }
+  if (ui.state?.activeDesignId !== state.activeDesignId) { ui.page = 0; ui.refusal = null; ui.people = false; ui.peopleRefusal = null; ui.leave.reset() }
   ui.state = state
   if (line !== null) ui.line = line
 }
@@ -48,9 +61,9 @@ async function act(fn: () => Promise<{ ok: boolean; body: any }>, onOk: (body: a
   try {
     const r = await fn()
     if (r.ok) onOk(r.body)
-    else ui.refusal = refusalText(r.body ?? {}, new Date())
+    else ui.refusal = actionRefusal(r.body ?? {}, new Date())
   } catch {
-    ui.refusal = refusalText({}, new Date())
+    ui.refusal = actionRefusal({}, new Date())
   } finally {
     ui.sending = false
   }
@@ -70,6 +83,56 @@ function create(kind: StudioKind) {
   })
 }
 
+/** Accept or decline an invite; accepting selects its design. */
+async function answer(i: MyInvite, accept: boolean) {
+  if (ui.sending) return
+  ui.sending = true
+  ui.inviteRefusal = null
+  try {
+    const r = accept ? await deps.client.acceptInvite(i.id) : await deps.client.declineInvite(i.id)
+    if (!r.ok) ui.inviteRefusal = accept ? acceptRefusal(r.body ?? {}) : peopleRefusal(r.body ?? {})
+    else if (accept && typeof (r.body as any)?.designId === 'string') { deps.loop.select((r.body as any).designId); deps.loop.refresh({ full: true }) }
+    deps.loop.refreshInvites()
+  } catch {
+    ui.inviteRefusal = peopleRefusal({})
+  } finally {
+    ui.sending = false
+  }
+}
+
+async function invite(p: NearbyPlayer, role: 'collaborator' | 'viewer') {
+  const id = ui.state?.activeDesignId
+  if (!id || ui.sending) return
+  ui.sending = true
+  ui.peopleRefusal = null
+  try {
+    const r = await deps.client.inviteWallet(id, p.userId, role)
+    if (r.ok) deps.loop.refreshPeople()
+    else ui.peopleRefusal = peopleRefusal(r.body ?? {})
+  } catch {
+    ui.peopleRefusal = peopleRefusal({})
+  } finally {
+    ui.sending = false
+  }
+}
+
+async function leaveDesign() {
+  const id = ui.state?.activeDesignId
+  if (!id || ui.sending) return
+  if (ui.leave.click(Date.now()) === 'confirm') return
+  ui.sending = true
+  ui.peopleRefusal = null
+  try {
+    const r = await deps.client.leave(id)
+    if (r.ok) { ui.people = false; deps.loop.refresh({ full: true }) }
+    else ui.peopleRefusal = peopleRefusal(r.body ?? {})
+  } catch {
+    ui.peopleRefusal = peopleRefusal({})
+  } finally {
+    ui.sending = false
+  }
+}
+
 function PanelUi() {
   if (!ui.open) return null
   const s = ui.state
@@ -79,11 +142,17 @@ function PanelUi() {
   const paused = promptsBlocked(view.stage)
   const name = s?.designs.find((d) => d.id === s.activeDesignId)?.name ?? null
   const busy = ui.sending || paused || view.stage === 'thinking' || view.stage === 'building'
-  const showPicker = studio && !paused && (ui.picker || !s?.activeDesignId)
+  const role = detail?.role ?? null
+  const mayPrompt = canPrompt(role)
+  const viewer = !!detail && !mayPrompt
+  const inPeople = studio && ui.people && !!detail
+  const meId = deps.client.me()?.id ?? null
+  const working = detail ? boxState(detail, meId) : null
+  const showPicker = studio && !paused && !inPeople && (ui.picker || !s?.activeDesignId)
   const page = detail ? pageMessages(detail.messages, ui.page) : null
-  const pick = detail && view.stage === 'needs_input' && detail.design.kind === 'wearable' ? proposalSlots(detail.messages) : null
+  const pick = detail && view.stage === 'needs_input' && detail.design.kind === 'wearable' && mayPrompt ? proposalSlots(detail.messages) : null
   if (pick && ui.ticks.messageId !== pick.messageId) ui.ticks = { messageId: pick.messageId, ticked: pick.ticked }
-  const retry = view.stage === 'failed' && detail ? retryAction(view.retry, detail.messages) : null
+  const retry = view.stage === 'failed' && detail && mayPrompt ? retryAction(view.retry, detail.messages) : null
   const usage = s?.usage ?? null
   const out = outOfPrompts(usage)
   const canSend = !busy && !!s?.activeDesignId && !out && promptBody(ui.draft, null) !== null
@@ -98,16 +167,19 @@ function PanelUi() {
       {studio && (
         <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', alignItems: 'center', margin: { bottom: 8 } }}>
           {name && <Btn label={name} onPress={() => { ui.switcher = !ui.switcher }} />}
+          {detail && <Btn label={inPeople ? 'Back' : 'People'} onPress={() => { ui.people = !ui.people; ui.switcher = false; ui.picker = false; ui.peopleRefusal = null; ui.leave.reset() }} />}
           <Btn label="New design" onPress={() => { ui.picker = true; ui.switcher = false }} disabled={ui.sending || paused} />
         </UiEntity>
       )}
+      {studio && <Invites invites={s?.invites ?? []} busy={ui.sending} refusal={ui.inviteRefusal} onAccept={(i) => void answer(i, true)} onDecline={(i) => void answer(i, false)} />}
+      {working && <Label value={working} fontSize={17} color={C.accent} uiTransform={{ width: '100%', margin: { bottom: 8 } }} />}
       {studio && ui.switcher && (
         <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', padding: 8, margin: { bottom: 8 } }} uiBackground={{ color: C.card }}>
           {switcherDesigns(s?.designs ?? []).map((d) => (
             <UiEntity key={d.id} uiTransform={{ width: '100%', height: 36, alignItems: 'center', padding: { left: 8 } }}
               uiBackground={{ color: d.id === s?.activeDesignId ? C.mine : C.clear }}
               onMouseDown={() => { ui.switcher = false; deps.loop.select(d.id) }}>
-              <Label value={d.name} fontSize={18} color={C.text} />
+              <Label value={designLabel(d) ? `${d.name} · ${designLabel(d)}` : d.name} fontSize={18} color={C.text} />
             </UiEntity>
           ))}
         </UiEntity>
@@ -117,12 +189,23 @@ function PanelUi() {
       {!studio && <Label value={ui.line ?? ''} fontSize={19} color={C.dim} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', margin: { bottom: 8 } }} />}
       {showPicker && <KindPicker busy={ui.sending} onPick={create} onCancel={s?.activeDesignId ? () => { ui.picker = false } : null} />}
 
-      {studio && !showPicker && page && (
+      {inPeople && detail && (
+        <PeopleView
+          members={s?.people?.members ?? detail.members} meId={meId} role={role} isOwner={role === 'owner'} busy={ui.sending}
+          nearby={role === 'owner' ? nearbyInvitable(deps.players(), deps.meWallet(), s?.people ?? null) : []}
+          refusal={ui.peopleRefusal} leaveArmed={ui.leave.armed(Date.now())}
+          onInvite={(p, r) => void invite(p, r)} onLeave={() => void leaveDesign()}
+          onManage={() => deps.openUrl(`${deps.webOrigin}/studio/${encodeURIComponent(detail.design.id)}`)}
+        />
+      )}
+
+      {studio && !showPicker && !inPeople && page && (
         <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', margin: { bottom: 8 } }}>
           {page.hasEarlier && <Btn label="Earlier" onPress={() => { ui.page += 1 }} height={32} fontSize={16} />}
           {page.items.length === 0 && <Label value="Tell Virvi what you'd like to make." fontSize={18} color={C.muted} uiTransform={{ margin: { top: 8, bottom: 8 } }} />}
           {page.items.map((m) => (
-            <UiEntity key={m.id} uiTransform={{ width: '100%', padding: 10, margin: { top: 6 } }} uiBackground={{ color: m.role === 'user' ? C.mine : C.card }}>
+            <UiEntity key={m.id} uiTransform={{ width: '100%', flexDirection: 'column', padding: 10, margin: { top: 6 } }} uiBackground={{ color: m.role === 'user' ? C.mine : C.card }}>
+              {detail && showSenders(detail) && senderLabel(m, meId) && <Label value={senderLabel(m, meId) ?? ''} fontSize={14} color={C.accent} />}
               <Label value={messageText(m)} fontSize={17} color={m.role === 'system' ? C.dim : C.text} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%' }} />
             </UiEntity>
           ))}
@@ -133,7 +216,8 @@ function PanelUi() {
       {pick && <Proposal pick={pick} ticked={ui.ticks.ticked} onToggle={(c) => { ui.ticks.ticked = toggleSlot(ui.ticks.ticked, c) }} />}
       {retry && <Btn label={retry.label} onPress={() => send(retry.body)} disabled={ui.sending} primary />}
 
-      {studio && !showPicker && (
+      {studio && !showPicker && !inPeople && viewer && <Label value={VIEWER_NOTE} fontSize={17} color={C.dim} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', margin: { top: 8 } }} />}
+      {studio && !showPicker && !inPeople && !viewer && (
         <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', alignItems: 'center', margin: { top: 8 } }}>
           <Input
             uiTransform={{ width: 470, height: 48, margin: { right: 8 } }}
@@ -156,7 +240,7 @@ function PanelUi() {
       {studio && usage && (
         <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', alignItems: 'center', margin: { top: 8 } }}>
           <Label value={promptsLine(usage)} fontSize={16} color={C.dim} uiTransform={{ margin: { right: 10 } }} />
-          {(out || ui.refusal?.action === 'topup') && deps.onTopUp && <Btn label="Top up" onPress={deps.onTopUp} height={32} fontSize={16} />}
+          {mayPrompt && (out || ui.refusal?.action === 'topup') && deps.onTopUp && <Btn label="Top up" onPress={deps.onTopUp} height={32} fontSize={16} />}
         </UiEntity>
       )}
     </UiEntity>

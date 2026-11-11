@@ -6,7 +6,8 @@ import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import type { StudioClient } from '../api/client'
 import type { DesignDetail } from '../api/types'
 import type { WallEntry } from '../api/types'
-import { refusalText } from '../studio/copy'
+import { actionRefusal, holoControls } from '../studio/roles'
+import { isViewerRefusal } from '../studio/people'
 import { FrameCache, frameIndexAfterDrag, frameSrc, spinFrameCount } from '../studio/frames'
 import type { LoopState } from '../studio/loop'
 import { freshWallEntry, wallLabel, wallTakeoverEnds, type TakeoverAt } from '../studio/wall'
@@ -72,13 +73,25 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
   let wallShownId: string | null = null // the entry whose frames are in `urls`: a refresh of the same entry keeps the frame
   let wallAt: TakeoverAt = { designId: null, stage: '' }
 
-  const choices = (): ViewChoice[] => (state?.detail && category ? viewChoices(state.detail, category) : [])
+  const ctl = () => holoControls(state?.detail?.role ?? null)
+  // A viewer can't ask for renders: they see the views that are already ready (and the website link)
+  const choices = (): ViewChoice[] => {
+    const d = state?.detail
+    if (!d || !category) return []
+    const all = viewChoices(d, category)
+    return ctl().requests ? all : all.filter((c) => c.walkThrough || viewStatus(d, c, category!).state === 'ready')
+  }
+  /** A refusal: the viewer note goes out as Virvi's line, anything else stays on the status text. */
+  const refuse = (body: any, extra: object = {}) => {
+    if (isViewerRefusal(body ?? {})) { deps.say(actionRefusal(body, new Date()).text); return null }
+    return actionRefusal({ ...(body ?? {}), ...extra }, new Date()).text
+  }
   const current = (): ViewChoice | null => choices().find((c) => c.key === picked) ?? null
   const designId = () => state?.detail?.design.id ?? null
 
   async function ask(choice: ViewChoice, key: string) {
     const id = designId()
-    if (!id || !choice.request || busy.has(choice.key)) return
+    if (!id || !choice.request || busy.has(choice.key) || !ctl().requests) return
     busy.add(choice.key)
     let ok = false
     try {
@@ -89,7 +102,7 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
       }
       // A urls fetch that comes back without urls (the view moved on) counts as failed, so it is tried again
       ok = r.ok && (!key.startsWith('urls/') || Array.isArray(r.body?.urls))
-      if (!r.ok) note = refusalText(r.body, new Date()).text
+      if (!r.ok) note = refuse(r.body)
       deps.refresh()
     } finally {
       if (!ok) asks.failed(key)
@@ -121,7 +134,7 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     const c = current()
     const id = designId()
     const ui = checks()
-    if (!c?.check || !id || !ui || (fine ? ui.fineDisabled : ui.clipDisabled)) return
+    if (!c?.check || !id || !ui || !ctl().clipping || (fine ? ui.fineDisabled : ui.clipDisabled)) return
     checking = true // one report at a time: a double click can't send two
     note = null
     redraw()
@@ -129,7 +142,7 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
       const r = fine
         ? await deps.client.emoteCheck(id, { emote: c.check.emote, bodyShape: c.check.bodyShape, state: 'fine' })
         : await deps.client.clipping(id, c.check)
-      note = r.ok ? null : refusalText({ ...r.body, emote: c.check.emote }, new Date()).text
+      note = r.ok ? null : refuse(r.body, { emote: c.check.emote })
       deps.refresh()
     } finally {
       checking = false
@@ -276,13 +289,13 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     let next: string[] = urls
     if (detail && c) {
       const s = viewStatus(detail, c, category ?? '')
-      const key = busy.has(c.key) ? null : asks.next(detail, c, category ?? '', { building, retry: retry === c.key, haveUrls: setUrls, now: Date.now() })
+      const key = busy.has(c.key) || !ctl().requests ? null : asks.next(detail, c, category ?? '', { building, retry: retry === c.key, haveUrls: setUrls, now: Date.now() })
       if (retry === c.key) retry = null
       if (key) void ask(c, key)
       if (s.state === 'ready') next = s.urls
       else if (s.state === 'fetch_urls' && setUrls?.id === s.id) next = setUrls.urls
-      if (s.state === 'rendering' || busy.has(c.key)) lines.push(RENDERING)
-      else if (s.state === 'failed') lines.push(FAILED)
+      if (ctl().requests && (s.state === 'rendering' || busy.has(c.key))) lines.push(RENDERING)
+      else if (ctl().requests && s.state === 'failed') lines.push(FAILED)
       if (s.state !== 'ready' && s.state !== 'fetch_urls' && !building) next = []
     } else next = []
     if (building) lines.splice(0, lines.length, ...(state?.detail?.activeJob?.progress ?? []).slice(-3))
@@ -299,12 +312,12 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     right.show(urls.length > 1)
 
     const ui = checks()
-    fineButton.show(!!ui && !ui.fixing)
-    clipButton.show(!!ui && !ui.fixing)
+    fineButton.show(!!ui && !ui.fixing && ctl().clipping)
+    clipButton.show(!!ui && !ui.fixing && ctl().clipping)
     if (ui) {
       fineButton.set('Looks fine', ui.fineDisabled ? 'off' : ui.state === 'fine' ? 'on' : 'idle')
       clipButton.set('I see clipping', ui.clipDisabled ? 'off' : ui.state === 'clipping' ? 'on' : 'idle')
-      if (!building) lines.push(...ui.lines)
+      if (!building && ctl().clipping) lines.push(...ui.lines)
     }
     finalize.draw()
     dim = building

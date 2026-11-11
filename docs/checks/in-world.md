@@ -88,3 +88,19 @@ Build with `npm run build` first.
 - [ ] While an entry is on the hologram the visitor's own view, piece, clipping, Finalize, Download and wall buttons are hidden.
 - [ ] If the visitor's design changes stage (a prompt starts, a render lands) the hologram goes back to their design.
 - [ ] A guest can click an entry and spin it; "Back to your design" leaves the plane at its empty look.
+
+## Collaboration
+
+Needs two players (A the owner, B a second signed-in wallet) in the parcel. No browser: use the Decentraland client.
+
+- [ ] A opens People: A sees "Owner", and B in Nearby with "Invite" and "Invite as viewer". With nobody else around it says "Nobody else is here right now."
+- [ ] A guest in the parcel, A's own avatar, a member and a wallet with an open invite never appear in Nearby.
+- [ ] A taps "Invite": within a minute B's panel lists "A invited you as a collaborator" and Virvi says "A invited you to <design>." once (not again on later polls).
+- [ ] B taps Accept: the design is selected, the invite disappears. B taps Decline on another invite: it disappears.
+- [ ] Both prompt: each message shows its sender name above it ("You" for your own), and the other's running prompt shows "Working on <name>’s prompt".
+- [ ] The switcher labels B's shared design "<A>’s design · Collaborator".
+- [ ] A invites B as a viewer (or changes B's role on the website): B sees the viewer note in place of the message box, no Finalize, no render requests, no clipping buttons, no Top up and no wall toggle; Download still works. A role change mid-session shows the note, not "Something went wrong".
+- [ ] A collaborator (not viewer) sees no wall toggle; the owner does.
+- [ ] A never sees Leave. B taps "Leave this design": the confirm text and "Leave" show, and reset after 6 s; tapping "Leave" leaves and B lands on another design.
+- [ ] "Manage people on Virvi" opens the design's page on the website.
+- [ ] A removes B on the website while B is in the scene: B lands on another design within a poll and Virvi says "You’re no longer on that design."
