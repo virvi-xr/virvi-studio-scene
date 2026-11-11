@@ -2,14 +2,17 @@
 // panel on a click or when the visitor walks up. Logic lives in animation.ts and studio/director.ts; this only wires.
 import {
   Animator, Billboard, BillboardMode, ColliderLayer, EasingFunction, engine, Entity, GltfContainer, InputAction,
-  MeshCollider, pointerEventsSystem, TextShape, Transform, Tween, tweenSystem, VisibilityComponent,
+  Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, pointerEventsSystem, TextShape, Transform, Tween, tweenSystem, VisibilityComponent,
 } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import type { Direction } from '../studio/director'
 import type { Expression, Pose } from '../studio/moods'
 import { SPEECH_MS, SpeechHold } from '../studio/speech'
+import { cut, plateSize } from '../studio/chat'
 import { animatorStates, revealTarget, yawTowards } from './animation'
 import { HOLOGRAM, VIRVI_SPOT, type Vec3 } from './positions'
+
+const SPEECH_WRAP = 1.8 // metres
 
 const NEAR_M = 3
 const RUN_MS = 1_000
@@ -43,10 +46,20 @@ export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
   const speech = engine.addEntity()
   Transform.create(speech, { parent: entity, position: Vector3.create(0, 1.15, 0) })
   Billboard.create(speech, { billboardMode: BillboardMode.BM_Y })
-  TextShape.create(speech, {
-    text: '', fontSize: 1.2, width: 2.4, textWrapping: true, textColor: Color4.White(),
-    outlineWidth: 0.15, outlineColor: Color3.fromHexString('#2a2438'),
+  TextShape.create(speech, { text: '', fontSize: 0.9, width: SPEECH_WRAP, textWrapping: true, textColor: Color4.White() })
+  // The bubble behind the words, sized to them
+  const bubble = engine.addEntity()
+  Transform.create(bubble, { parent: speech, position: Vector3.create(0, 0, 0.02), scale: Vector3.create(0, 0, 1) })
+  MeshRenderer.setPlane(bubble)
+  Material.setPbrMaterial(bubble, {
+    albedoColor: Color4.create(0.106, 0.09, 0.149, 0.88), emissiveColor: Color3.fromHexString('#1b1726'), emissiveIntensity: 0.6,
+    roughness: 1, metallic: 0, specularIntensity: 0, transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND,
   })
+  const setSpeech = (text: string) => {
+    TextShape.getMutable(speech).text = text
+    const { width, height } = plateSize(text, 0.9, SPEECH_WRAP)
+    Transform.getMutable(bubble).scale = Vector3.create(width, height, 1)
+  }
   let speechLeft = 0
   const hold = new SpeechHold()
 
@@ -97,7 +110,7 @@ export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
   engine.addSystem((dt) => {
     if (speechLeft > 0) {
       speechLeft -= dt * 1000
-      if (speechLeft <= 0) TextShape.getMutable(speech).text = ''
+      if (speechLeft <= 0) setSpeech('')
     }
     if (moving && tweenSystem.tweenCompleted(entity)) arrived()
     nearCheck += dt
@@ -113,7 +126,7 @@ export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
 
   const say = (text: string, opts?: { hold?: boolean }) => {
     if (opts?.hold) hold.hold(Date.now())
-    TextShape.getMutable(speech).text = text
+    setSpeech(cut(text, 120))
     speechLeft = SPEECH_MS
   }
 

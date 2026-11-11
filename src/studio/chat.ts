@@ -72,3 +72,16 @@ export function retryAction(retry: Retry, messages: Message[]): { label: string;
   const last = [...messages].reverse().find((m) => m.role === 'user')
   return last ? { label: 'Try again', body: { text: last.text } } : null
 }
+
+/**
+ * A backing plate for world text (TextShape): its size in metres for this text, font size and wrap width. TextShape
+ * reports no size, so this estimates it: about 0.075 m a character and 0.17 m a line per font-size unit.
+ */
+export function plateSize(text: string, fontSize: number, wrapWidth: number): { width: number; height: number } {
+  if (!text) return { width: 0, height: 0 }
+  const charW = fontSize * 0.075
+  const perLine = Math.max(1, Math.floor(wrapWidth / charW))
+  const lines = text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0)
+  const longest = Math.min(perLine, Math.max(...text.split('\n').map((l) => l.length)))
+  return { width: +(longest * charW + 0.24).toFixed(3), height: +(lines * fontSize * 0.17 + 0.16).toFixed(3) }
+}

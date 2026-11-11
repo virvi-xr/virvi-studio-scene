@@ -8,7 +8,7 @@ import type { DesignDetail } from '../api/types'
 import type { WallEntry } from '../api/types'
 import { actionRefusal, holoControls } from '../studio/roles'
 import { isViewerRefusal } from '../studio/people'
-import { progressLines } from '../studio/chat'
+import { plateSize } from '../studio/chat'
 import { FrameCache, frameIndexAfterDrag, frameSrc, spinFrameCount } from '../studio/frames'
 import type { LoopState } from '../studio/loop'
 import { freshWallEntry, wallLabel, wallTakeoverEnds, type TakeoverAt } from '../studio/wall'
@@ -47,7 +47,14 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
 
   const status = engine.addEntity()
   Transform.create(status, { parent: rig, position: Vector3.create(0, -half - 0.12, -0.62) })
-  TextShape.create(status, { text: '', fontSize: 0.5, width: 1.5, height: 0.6, textWrapping: true, textAlign: 1 /* top center */, textColor: Color4.fromHexString('#7fd6c2') })
+  TextShape.create(status, { text: '', fontSize: 0.5, width: 1.5, textWrapping: true, textColor: Color4.fromHexString('#7fd6c2') })
+  const plate = engine.addEntity()
+  Transform.create(plate, { parent: status, position: Vector3.create(0, 0, 0.01), scale: Vector3.create(0, 0, 1) })
+  MeshRenderer.setPlane(plate)
+  Material.setPbrMaterial(plate, {
+    albedoColor: Color4.create(0.106, 0.09, 0.149, 0.88), emissiveColor: Color3.fromHexString('#1b1726'), emissiveIntensity: 0.6,
+    roughness: 1, metallic: 0, specularIntensity: 0, transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND,
+  })
   // Shown on the plane itself while a build runs and there's nothing to spin yet
   const centre = engine.addEntity()
   Transform.create(centre, { parent: rig, position: Vector3.create(0, 0, -0.01) })
@@ -304,7 +311,6 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
       else if (ctl().requests && s.state === 'failed') lines.push(FAILED)
       if (s.state !== 'ready' && s.state !== 'fetch_urls' && !building) next = []
     } else next = []
-    if (building) lines.splice(0, lines.length, ...progressLines(state?.detail?.activeJob?.progress ?? []))
     if (note) lines.push(note)
 
     const spun = c ? next.slice(0, spinFrameCount(c.key, next.length)) : next
@@ -328,7 +334,12 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     finalize.draw()
     dim = building
     showFrame()
-    TextShape.getMutable(status).text = lines.join('\n')
+    const statusText = lines.join('\n')
+    if (TextShape.get(status).text !== statusText) {
+      TextShape.getMutable(status).text = statusText
+      const { width, height } = plateSize(statusText, 0.5, 1.5)
+      Transform.getMutable(plate).scale = Vector3.create(width, height, 1)
+    }
     const centreText = building && urls.length === 0 ? BUILDING : ''
     if (TextShape.get(centre).text !== centreText) TextShape.getMutable(centre).text = centreText
     spinHint(urls.length > 1)

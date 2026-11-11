@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cut, messageText, bubbleHeight, progressLines, promptsLine, outOfPrompts, switcherDesigns, proposalSlots, toggleSlot, promptBody, retryAction, KIND_CHOICES, MAX_PROMPT, showsStudio, promptsBlocked } from '../src/studio/chat'
+import { cut, messageText, bubbleHeight, plateSize, progressLines, promptsLine, outOfPrompts, switcherDesigns, proposalSlots, toggleSlot, promptBody, retryAction, KIND_CHOICES, MAX_PROMPT, showsStudio, promptsBlocked } from '../src/studio/chat'
 import type { Message, PublicDesign, Usage } from '../src/api/types'
 
 const msg = (role: Message['role'], text: string, proposal: Message['proposal'] = null): Message =>
@@ -116,5 +116,21 @@ describe('progressLines', () => {
   })
   it('is empty for no progress', () => {
     expect(progressLines([])).toEqual([])
+  })
+})
+
+describe('plateSize', () => {
+  it('is empty for no text', () => {
+    expect(plateSize('', 1, 2)).toEqual({ width: 0, height: 0 })
+  })
+  it('fits short text and grows taller, not wider, past the wrap width', () => {
+    const short = plateSize('Hi!', 1, 2)
+    const long = plateSize('x'.repeat(200), 1, 2)
+    expect(short.width).toBeLessThan(1)
+    expect(long.width).toBeLessThanOrEqual(2 + 0.25)
+    expect(long.height).toBeGreaterThan(short.height * 3)
+  })
+  it('counts each line of a multi-line text', () => {
+    expect(plateSize('a\nb', 1, 2).height).toBeGreaterThan(plateSize('a', 1, 2).height)
   })
 })

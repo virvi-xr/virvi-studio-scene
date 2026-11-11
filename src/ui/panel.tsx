@@ -3,7 +3,7 @@
 import ReactEcs, { Input, Label, ReactEcsRenderer, UiEntity } from '@dcl/sdk/react-ecs'
 import type { StudioClient } from '../api/client'
 import type { MyInvite, StudioKind } from '../api/types'
-import { MAX_PROMPT, bubbleHeight, messageText, outOfPrompts, promptBody, promptsBlocked, promptsLine, proposalSlots, retryAction, showsStudio, switcherDesigns, toggleSlot } from '../studio/chat'
+import { MAX_PROMPT, bubbleHeight, messageText, progressLines, outOfPrompts, promptBody, promptsBlocked, promptsLine, proposalSlots, retryAction, showsStudio, switcherDesigns, toggleSlot } from '../studio/chat'
 import { PAUSED_NOTE } from '../studio/copy'
 import type { LoopState, StudioLoop } from '../studio/loop'
 import { acceptRefusal, boxState, canPrompt, designLabel, nearbyInvitable, peopleRefusal, senderLabel, showSenders, VIEWER_NOTE, type NearbyPlayer } from '../studio/people'
@@ -206,7 +206,10 @@ function PanelUi() {
           onSwitcher={() => { ui.switcher = !ui.switcher }} onPeople={togglePeople} onNew={() => { ui.picker = true; ui.switcher = false }} onSave={rename} />
       )}
       {studio && <Invites invites={s?.invites ?? []} busy={ui.sending} refusal={ui.inviteRefusal} onAccept={(i) => void answer(i, true)} onDecline={(i) => void answer(i, false)} />}
-      {working && <Label value={working} fontSize={17} color={C.accent} uiTransform={{ width: '100%', margin: { bottom: 8 } }} />}
+      {working && <Label value={working} fontSize={17} color={C.accent} uiTransform={{ width: '100%', height: 24, margin: { bottom: 4 } }} />}
+      {working && progressLines(detail?.activeJob?.progress ?? []).map((l, i) => (
+        <Label key={i} value={l} fontSize={15} color={C.dim} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', height: bubbleHeight(l, 15, 584), margin: { bottom: 4 } }} />
+      ))}
       {studio && ui.switcher && (
         <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', padding: 8, margin: { bottom: 8 } }} uiBackground={{ color: C.card }}>
           {switcherDesigns(s?.designs ?? []).map((d) => (
