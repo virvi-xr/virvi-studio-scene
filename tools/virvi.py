@@ -243,8 +243,8 @@ def flat(points):
     return build
 
 
-HEAD_C = Vector((0, 0, 0.49))
-HEAD_R = Vector((0.165, 0.15, 0.15))
+HEAD_C = Vector((0, 0, 0.485))
+HEAD_R = Vector((0.18, 0.15, 0.142))
 
 
 def face_patch(name, mat, cell, n=5):
@@ -254,9 +254,9 @@ def face_patch(name, mat, cell, n=5):
     me = bpy.data.meshes.new(name)
     verts, faces, uvs = [], [], []
     for j in range(n + 1):
-        el = math.radians(-30 + 58 * j / n)
+        el = math.radians(-34 + 60 * j / n)
         for i in range(n + 1):
-            az = math.radians(-40 + 80 * i / n)
+            az = math.radians(-48 + 96 * i / n)
             p = Vector((HEAD_R.x * math.cos(el) * math.sin(az), -HEAD_R.y * math.cos(el) * math.cos(az), HEAD_R.z * math.sin(el)))
             verts.append(tuple(HEAD_C + p * 1.012))
             uvs.append((u0 + (i / n) / 4, v0 + (j / n) / 3))
@@ -279,8 +279,8 @@ def face_patch(name, mat, cell, n=5):
 def build_meshes(arm_ob):
     fur = material("virvi_fur", (0.95, 0.95, 0.98, 1), roughness=0.9)
     fur_shade = material("virvi_fur_shade", (0.86, 0.86, 0.93, 1), roughness=0.95)
-    ear = material("virvi_ear", (0.22, 0.12, 0.62, 1), emission=0.45, emit_color=(0.35, 0.2, 0.95, 1), roughness=0.25)
-    ear_in = material("virvi_ear_inner", (0.3, 0.45, 1.0, 1), emission=0.9, emit_color=(0.3, 0.5, 1.0, 1), roughness=0.2)
+    ear = material("virvi_ear", (0.09, 0.05, 0.32, 1), emission=0.35, emit_color=(0.32, 0.14, 0.9, 1), roughness=0.2)
+    ear_in = material("virvi_ear_inner", (0.2, 0.55, 1.0, 1), emission=1.3, emit_color=(0.25, 0.6, 1.0, 1), roughness=0.15)
     jacket = material("virvi_jacket", (0.025, 0.025, 0.04, 1), roughness=0.35)
     sleeve = material("virvi_sleeve", (0.9, 0.91, 0.96, 1), roughness=0.5)
     glow = material("virvi_glow", (0.1, 0.8, 1.0, 1), emission=2.2, roughness=0.3)
@@ -297,42 +297,45 @@ def build_meshes(arm_ob):
     # head: a big round head with fluffy cheeks and a tuft on top
     add(shape("head_mesh", sphere(22, 14), fur, tuple(HEAD_C), tuple(HEAD_R)), "head")
     for side, sx in (("L", 1), ("R", -1)):
-        for k, (dz, ang, sc) in enumerate(((-0.05, 70, 0.045), (-0.085, 95, 0.04), (-0.015, 50, 0.035))):
+        for k, (dz, ang, sc) in enumerate(((-0.045, 82, 0.062), (-0.08, 100, 0.052), (-0.01, 65, 0.045))):
             add(shape(f"cheek_{side}{k}", lambda bm: bmesh.ops.create_cone(bm, cap_ends=True, segments=5, radius1=1.0, radius2=0.0, depth=1.0),
-                      fur, (sx * 0.15, -0.02, HEAD_C.z + dz), (sc * 0.55, sc * 0.55, sc * 1.4), (0, sx * ang, 0)), "head")
+                      fur, (sx * 0.165, -0.01, HEAD_C.z + dz), (sc * 0.6, sc * 0.6, sc * 1.5), (0, sx * ang, 0)), "head")
     for k, (dx, ang) in enumerate(((0, 0), (0.035, 25), (-0.035, -25))):
         add(shape(f"tuft{k}", lambda bm: bmesh.ops.create_cone(bm, cap_ends=True, segments=5, radius1=1.0, radius2=0.0, depth=1.0),
                   fur, (dx, -0.02, HEAD_C.z + 0.155), (0.028, 0.022, 0.06), (-15, ang, 0)), "head")
 
     # ears: violet with a glowing inner, white fluff at the base
     for side, sx in (("L", 1), ("R", -1)):
-        base = (sx * 0.092, 0.005, 0.585)
-        add(shape(f"ear_{side}", ear_cone(10), ear, base, (0.085, 0.035, 0.2), (8, -sx * 18, 0)), f"ear.{side}")
-        add(shape(f"ear_in_{side}", ear_cone(10), ear_in, (base[0], base[1] - 0.016, base[2] + 0.015), (0.062, 0.012, 0.16), (8, -sx * 18, 0)), f"ear.{side}")
-        add(shape(f"ear_fluff_{side}", sphere(8, 6), fur, (base[0], base[1] - 0.005, base[2] + 0.01), (0.05, 0.035, 0.035)), "head")
+        base = (sx * 0.1, 0.005, 0.57)
+        add(shape(f"ear_{side}", ear_cone(10), ear, base, (0.112, 0.04, 0.215), (8, sx * 26, 0)), f"ear.{side}")
+        add(shape(f"ear_in_{side}", ear_cone(10), ear_in, (base[0], base[1] - 0.016, base[2] + 0.015), (0.082, 0.012, 0.175), (8, sx * 26, 0)), f"ear.{side}")
+        add(shape(f"ear_fluff_{side}", sphere(8, 6), fur, (base[0], base[1] - 0.008, base[2] + 0.012), (0.062, 0.042, 0.045)), "head")
 
     # body: black tech jacket with a white collar, the glowing V logo, a cyan trim and a small backpack
-    add(shape("jacket", capsule(14, 8, half=0.45, taper=0.22), jacket, (0, 0, 0.245), (0.072, 0.062, 0.066)), "chest")
+    add(shape("jacket", capsule(14, 8, half=0.45, taper=0.22), sleeve, (0, 0, 0.245), (0.078, 0.064, 0.066)), "chest")
+    add(shape("shirt", sphere(12, 8), jacket, (0, -0.042, 0.255), (0.05, 0.03, 0.062)), "chest")
+    for sx in (1, -1):
+        add(shape(f"edge_{sx}", sphere(6, 4), glow, (sx * 0.05, -0.058, 0.25), (0.004, 0.004, 0.055)), "chest")
     add(shape("collar", torus(0.062, 0.022, 16, 6), sleeve, (0, -0.004, 0.33)), "chest")
-    add(shape("logo", flat([(-0.034, -0.0745, 0.292), (0.034, -0.0745, 0.292), (0, -0.0745, 0.238)]), glow, smooth=False), "chest")
-    add(shape("trim", torus(0.087, 0.008, 18, 4), glow, (0, 0, 0.175), (1.0, 0.86, 1.0)), "spine")
+    add(shape("logo", flat([(-0.03, -0.0725, 0.292), (0.03, -0.0725, 0.292), (0, -0.0725, 0.245)]), glow, smooth=False), "chest")
     add(shape("pack", sphere(10, 6), jacket, (0, 0.085, 0.255), (0.07, 0.04, 0.065)), "chest")
     add(shape("pack_stripe", sphere(6, 4), glow, (0, 0.122, 0.255), (0.045, 0.006, 0.012)), "chest")
-    add(shape("shorts", capsule(12, 6, half=0.2), jacket, (0, 0, 0.155), (0.085, 0.068, 0.04)), "hips")
+    add(shape("shorts", capsule(12, 6, half=0.2), sleeve, (0, 0, 0.155), (0.085, 0.068, 0.04)), "hips")
 
     # arms: white sleeves, black cuffs, white paws with glowing pads
     for side, sx in (("L", 1), ("R", -1)):
         add(shape(f"sleeve_{side}", capsule(10, 6, half=0.6, taper=0.15), sleeve, (sx * 0.108, -0.005, 0.262), (0.028, 0.028, 0.03), (0, sx * 14, 0)), f"upper_arm.{side}")
-        add(shape(f"cuff_{side}", torus(0.022, 0.008, 10, 4), jacket, (sx * 0.12, -0.005, 0.218), (1, 1, 1), (0, sx * 12, 0)), f"forearm.{side}")
+        add(shape(f"cuff_{side}", torus(0.024, 0.01, 10, 4), jacket, (sx * 0.12, -0.005, 0.218), (1, 1, 1), (0, sx * 12, 0)), f"forearm.{side}")
+        add(shape(f"cuff_glow_{side}", torus(0.026, 0.003, 10, 3), glow, (sx * 0.12, -0.005, 0.212), (1, 1, 1), (0, sx * 12, 0)), f"forearm.{side}")
         add(shape(f"paw_{side}", sphere(10, 6), fur, (sx * 0.124, -0.008, 0.19), (0.027, 0.026, 0.029)), f"hand.{side}")
         add(shape(f"pad_{side}", sphere(6, 4), glow, (sx * 0.124, -0.033, 0.186), (0.013, 0.004, 0.012)), f"hand.{side}")
 
     # legs and sneakers: black with a white band and a glowing sole
     for side, sx in (("L", 1), ("R", -1)):
         add(shape(f"leg_{side}", capsule(8, 4, half=0.8), fur, (sx * 0.05, 0, 0.1), (0.03, 0.03, 0.03)), f"thigh.{side}")
-        add(shape(f"shoe_{side}", sphere(12, 6), jacket, (sx * 0.053, -0.014, 0.036), (0.043, 0.07, 0.034)), f"foot.{side}")
-        add(shape(f"shoe_band_{side}", sphere(10, 5), sleeve, (sx * 0.053, -0.008, 0.058), (0.036, 0.05, 0.02)), f"foot.{side}")
-        add(shape(f"sole_{side}", sphere(12, 4), glow, (sx * 0.053, -0.014, 0.008), (0.044, 0.071, 0.007)), f"foot.{side}")
+        add(shape(f"shoe_{side}", sphere(12, 6), jacket, (sx * 0.055, -0.016, 0.04), (0.05, 0.08, 0.038)), f"foot.{side}")
+        add(shape(f"shoe_band_{side}", sphere(10, 5), sleeve, (sx * 0.055, -0.01, 0.066), (0.04, 0.056, 0.02)), f"foot.{side}")
+        add(shape(f"sole_{side}", sphere(12, 4), glow, (sx * 0.055, -0.016, 0.01), (0.053, 0.083, 0.01)), f"foot.{side}")
 
     # tail: a fluffy curl ending in the glowing orb
     for k, (p, s, bone) in enumerate((((0.015, 0.085, 0.175), 0.035, "tail.1"), ((0.045, 0.13, 0.185), 0.04, "tail.1"),

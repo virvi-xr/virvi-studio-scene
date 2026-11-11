@@ -28,9 +28,14 @@ TONGUE = (255, 120, 150, 255)
 TEAR = (120, 210, 255, 220)
 
 
+DY = [0.0]  # a vertical offset for the parts drawn below the eyes (nose, mouth)
+K = [1.0]   # a scale about (0.5, 0.7) for the mouth
+
+
 def P(x, y):
     """Cell-relative (0..1) to pixels."""
-    return (x * CELL, y * CELL)
+    x, y = 0.5 + (x - 0.5) * K[0], 0.7 + (y - 0.7) * K[0]
+    return (x * CELL, (y + DY[0]) * CELL)
 
 
 def ellipse(d, cx, cy, rx, ry, fill=None, outline=None, width=0):
@@ -42,7 +47,7 @@ def arc_line(d, cx, cy, rx, ry, start, end, width, fill=INK):
 
 
 def eye_open(img, cx, cy, look=(0.0, 0.0), scale=1.0, iris=1.0):
-    rx, ry = 0.175 * scale, 0.215 * scale
+    rx, ry = 0.165 * scale, 0.29 * scale
     d = ImageDraw.Draw(img)
     # eye white with a soft lavender shade, then the iris as a vertical gradient
     ellipse(d, cx, cy, rx, ry, fill=(250, 248, 255, 255))
@@ -101,7 +106,7 @@ def brow(img, cx, cy, tilt, w=0.07):
 
 def mark(img):
     d = ImageDraw.Draw(img)
-    cx, cy, r = 0.5, 0.17, 0.05
+    cx, cy, r = 0.5, 0.11, 0.04
     tri = [P(cx - r, cy - r * 0.6), P(cx + r, cy - r * 0.6), P(cx, cy + r * 0.8)]
     d.polygon(tri, outline=CYAN, width=int(0.016 * CELL))
     glow = Image.new("RGBA", img.size, (0, 0, 0, 0))
@@ -112,8 +117,8 @@ def mark(img):
 def blush(img):
     layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
-    ellipse(d, 0.2, 0.7, 0.07, 0.035, fill=BLUSH)
-    ellipse(d, 0.8, 0.7, 0.07, 0.035, fill=BLUSH)
+    ellipse(d, 0.1, 0.66, 0.06, 0.04, fill=BLUSH)
+    ellipse(d, 0.9, 0.66, 0.06, 0.04, fill=BLUSH)
     img.alpha_composite(layer.filter(ImageFilter.GaussianBlur(CELL * 0.012)))
 
 
@@ -123,8 +128,16 @@ def nose(img):
 
 
 def mouth(img, kind):
+    DY[0], K[0] = 0.03, 1.8
+    try:
+        _mouth(img, kind)
+    finally:
+        DY[0], K[0] = 0.0, 1.0
+
+
+def _mouth(img, kind):
     d = ImageDraw.Draw(img)
-    w = 0.012
+    w = 0.012 * K[0]
     if kind == "smile":          # cat :3 smile
         arc_line(d, 0.465, 0.69, 0.035, 0.03, 10, 170, w, MOUTH)
         arc_line(d, 0.535, 0.69, 0.035, 0.03, 10, 170, w, MOUTH)
@@ -132,7 +145,6 @@ def mouth(img, kind):
         h = 0.07 if kind == "open" else 0.09
         d.chord([P(0.43, 0.67), P(0.57, 0.67 + h * 2)], 0, 180, fill=MOUTH)
         d.chord([P(0.455, 0.67 + h * 0.9), P(0.545, 0.67 + h * 1.9)], 180, 360, fill=TONGUE)
-        d.polygon([P(0.445, 0.672), P(0.46, 0.672), P(0.452, 0.695)], fill=WHITE)  # tiny fang
     elif kind == "o":
         ellipse(d, 0.5, 0.72, 0.022, 0.028, fill=MOUTH)
     elif kind == "flat":
@@ -149,7 +161,7 @@ def mouth(img, kind):
 
 def face(name):
     img = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
-    L, R, Y = 0.27, 0.73, 0.5
+    L, R, Y = 0.225, 0.775, 0.47
     mark(img)
     blush(img)
     if name == "happy":
@@ -158,7 +170,7 @@ def face(name):
         eye_closed(img, L, Y); eye_closed(img, R, Y); mouth(img, "laugh")
     elif name == "curious":
         eye_open(img, L, Y, look=(0.3, -0.2)); eye_open(img, R, Y, look=(0.3, -0.2))
-        brow(img, R, 0.28, 0.02); mouth(img, "o")
+        brow(img, R, 0.135, 0.02); mouth(img, "o")
     elif name == "wink":
         eye_open(img, L, Y); eye_closed(img, R, Y); mouth(img, "tongue")
     elif name == "laughing":
@@ -166,26 +178,28 @@ def face(name):
         ImageDraw.Draw(img)
     elif name == "surprised":
         eye_open(img, L, Y, scale=1.08, iris=0.75); eye_open(img, R, Y, scale=1.08, iris=0.75)
-        brow(img, L, 0.27, 0.0); brow(img, R, 0.27, 0.0); mouth(img, "o")
+        brow(img, L, 0.135, 0.0); brow(img, R, 0.135, 0.0); mouth(img, "o")
     elif name == "determined":
         eye_open(img, L, Y + 0.01, scale=0.95); eye_open(img, R, Y + 0.01, scale=0.95)
-        brow(img, L, 0.29, -0.025); brow(img, R, 0.29, 0.025); mouth(img, "smirk")
+        brow(img, L, 0.135, -0.025); brow(img, R, 0.135, 0.025); mouth(img, "smirk")
     elif name == "thinking":
         eye_open(img, L, Y, look=(-0.4, -0.6)); eye_open(img, R, Y, look=(-0.4, -0.6))
-        brow(img, L, 0.28, 0.02); mouth(img, "flat")
+        brow(img, L, 0.135, 0.02); mouth(img, "flat")
     elif name == "silly":
         eye_closed(img, L, Y); eye_open(img, R, Y, scale=1.05); mouth(img, "tongue")
     elif name == "proud":
         eye_closed(img, L, Y); eye_closed(img, R, Y); mouth(img, "smirk")
-        brow(img, L, 0.3, 0.015); brow(img, R, 0.3, -0.015)
+        brow(img, L, 0.135, 0.015); brow(img, R, 0.135, -0.015)
     elif name == "sad":
         eye_open(img, L, Y + 0.02, scale=0.95, look=(0, 0.5)); eye_open(img, R, Y + 0.02, scale=0.95, look=(0, 0.5))
-        brow(img, L, 0.3, 0.025); brow(img, R, 0.3, -0.025); mouth(img, "frown")
+        brow(img, L, 0.135, 0.025); brow(img, R, 0.135, -0.025); mouth(img, "frown")
         d = ImageDraw.Draw(img)
         ellipse(d, 0.77, 0.6, 0.014, 0.024, fill=TEAR)
     elif name == "sleepy":
-        eye_sleepy(img, L, Y); eye_sleepy(img, R, Y); mouth(img, "o")
+        eye_closed(img, L, Y, happy=False); eye_closed(img, R, Y, happy=False); mouth(img, "o")
+    DY[0] = 0.0
     nose(img)
+    DY[0] = 0.0
     if name in ("happy", "excited", "laughing", "wink", "silly", "proud"):
         pass
     return img
