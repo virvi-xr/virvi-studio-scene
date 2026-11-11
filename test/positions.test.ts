@@ -5,49 +5,59 @@ import * as P from '../src/scene/positions'
 
 const json = JSON.parse(readFileSync(fileURLToPath(new URL('../docs/layout/positions.json', import.meta.url)), 'utf8'))
 
-function boxes(): P.Box[] {
-  return [P.FLOOR, P.BACK_WALL, ...P.ARCH_POSTS, P.ARCH_LINTEL, P.PEDESTAL]
-}
+// The building's footprint, in scene coordinates (tools/studio.py: scene x = 8 + source x, z = 8 + source y)
+const DOORWAY = { minX: 6.6, maxX: 9.4, z: 0.4 }
+const POUFS = [{ x: 5.9, z: 9.2 }, { x: 10.12, z: 9.15 }, { x: 8, z: 6.15 }]
+const POUF_R = 0.6
+const RECEPTION = { minX: 1.0, maxX: 4.5, minZ: 3.2, maxZ: 4.3 }
 
 describe('layout positions', () => {
   it('docs/layout/positions.json matches the constants (no drift)', () => {
     expect(json).toEqual(JSON.parse(JSON.stringify(P.LAYOUT)))
   })
-  it('puts Virvi, pedestal and hologram where the brief says', () => {
-    expect(P.VIRVI_SPOT.position).toEqual({ x: 8, y: 0, z: 3.5 })
+  it('places the building at the parcel centre', () => {
+    expect(P.STUDIO.position).toEqual({ x: 8, y: 0, z: 8 })
+    expect(P.STUDIO.src).toBe('models/virvi-studio.glb')
+  })
+  it('spawns inside, just past the doorway, with Virvi between the door and the lounge', () => {
+    expect(P.SPAWN.x).toBeGreaterThan(DOORWAY.minX)
+    expect(P.SPAWN.x).toBeLessThan(DOORWAY.maxX)
+    expect(P.SPAWN.z).toBeGreaterThan(DOORWAY.z)
+    expect(P.VIRVI_SPOT.position.z).toBeGreaterThan(P.SPAWN.z)
+    expect(P.VIRVI_SPOT.position.z).toBeLessThan(P.LOUNGE_TABLE.position.z - P.LOUNGE_TABLE.radius)
     expect(P.VIRVI_SPOT.rotationY).toBe(180)
-    expect([P.PEDESTAL.position.x, P.PEDESTAL.position.z]).toEqual([5, 8])
-    expect(P.HOLOGRAM.position).toEqual({ x: 5, y: 1.6, z: 8 })
-    expect(P.HOLOGRAM.rotationY).toBe(-20)
-    expect(P.PEDESTAL.rotationY).toBe(P.HOLOGRAM.rotationY)
-    expect(P.HOLOGRAM.size).toBe(1.6)
   })
-  it('keeps the wall of fame in view from the spawn', () => {
-    // Project the hologram's and pedestal's right-hand edges from the spawn onto the wall plane: they must land left of frame 1.
-    const frameMinX = P.WALL_FRAMES[0].x - P.WALL_FRAME_SIZE / 2
-    const wallZ = P.WALL_FRAMES[0].z
-    const edges = [
-      P.HOLOGRAM.position.x + (P.HOLOGRAM.size / 2) * Math.cos((P.HOLOGRAM.rotationY * Math.PI) / 180),
-      P.PEDESTAL.position.x + P.PEDESTAL.size.x * 0.85
-    ]
-    for (const x of edges) {
-      const z = P.HOLOGRAM.position.z
-      const atWall = P.SPAWN.x + ((x - P.SPAWN.x) * (wallZ - P.SPAWN.z)) / (z - P.SPAWN.z)
-      expect(atWall).toBeLessThan(frameMinX)
-    }
+  it("keeps Virvi's spot clear of the furniture", () => {
+    const v = P.VIRVI_SPOT.position
+    for (const p of POUFS) expect(Math.hypot(v.x - p.x, v.z - p.z)).toBeGreaterThan(POUF_R + 0.5)
+    expect(v.x < RECEPTION.minX || v.x > RECEPTION.maxX || v.z < RECEPTION.minZ || v.z > RECEPTION.maxZ).toBe(true)
   })
-  it('has 3 evenly spaced frames around x 8 on z 15.2', () => {
-    expect(P.WALL_FRAMES).toHaveLength(3)
-    expect(P.WALL_FRAMES.every((f) => f.z === 15.2)).toBe(true)
+  it('floats the hologram over the lounge table, facing the entrance', () => {
+    expect([P.HOLOGRAM.position.x, P.HOLOGRAM.position.z]).toEqual([P.LOUNGE_TABLE.position.x, P.LOUNGE_TABLE.position.z])
+    expect(P.HOLOGRAM.position.y - P.HOLOGRAM.size / 2).toBeGreaterThan(P.LOUNGE_TABLE.top)
+    expect(P.HOLOGRAM.rotationY).toBe(0)
+  })
+  it('hangs one picture on each of the 4 gallery panels, against their faces', () => {
+    expect(P.WALL_FRAMES).toHaveLength(4)
     const xs = P.WALL_FRAMES.map((f) => f.x)
-    expect(xs[1]).toBe(8)
-    expect(xs[1] - xs[0]).toBeCloseTo(xs[2] - xs[1])
-    expect(xs[1] - xs[0]).toBeGreaterThan(P.WALL_FRAME_SIZE)
+    expect(xs[0] + xs[3]).toBeCloseTo(16, 1)
+    expect(xs[1] + xs[2]).toBeCloseTo(16, 1)
+    for (const f of P.WALL_FRAMES) {
+      expect(f.z + P.WALL_FRAME_DEPTH / 2).toBeCloseTo(P.WALL_PANEL_FACE_Z, 5)
+      // inside a 2.66 x 3.18 m panel centred 2.75 m up
+      expect(P.WALL_FRAME_SIZE).toBeLessThan(2.66)
+      expect(f.y - P.WALL_FRAME_SIZE / 2).toBeGreaterThan(2.75 - 3.18 / 2)
+      expect(f.y + P.WALL_FRAME_SIZE / 2).toBeLessThan(2.75 + 3.18 / 2)
+    }
+    for (let i = 1; i < 4; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThan(P.WALL_FRAME_SIZE)
+  })
+  it('puts the title between the panels and the gallery sign', () => {
+    expect(P.WALL_TITLE.position.y).toBeGreaterThan(4.34)
+    expect(P.WALL_TITLE.position.y).toBeLessThan(4.81)
   })
   it('keeps everything inside the parcel and under 20 m', () => {
     const items = [
-      ...boxes().map((b) => ({ c: b.position, hx: b.size.x / 2, hz: b.size.z / 2, top: b.position.y + b.size.y / 2 })),
-      ...P.WALL_FRAMES.map((c) => ({ c, hx: 1, hz: P.WALL_FRAME_DEPTH / 2, top: c.y + 1 })),
+      ...P.WALL_FRAMES.map((c) => ({ c, hx: P.WALL_FRAME_SIZE / 2, hz: P.WALL_FRAME_DEPTH / 2, top: c.y + P.WALL_FRAME_SIZE / 2 })),
       { c: P.HOLOGRAM.position, hx: P.HOLOGRAM.size / 2, hz: 0, top: P.HOLOGRAM.position.y + P.HOLOGRAM.size / 2 }
     ]
     for (const i of items) {
@@ -61,10 +71,5 @@ describe('layout positions', () => {
       expect(p.x).toBeGreaterThanOrEqual(0); expect(p.x).toBeLessThanOrEqual(16)
       expect(p.z).toBeGreaterThanOrEqual(0); expect(p.z).toBeLessThanOrEqual(16)
     }
-  })
-  it('hangs the frames on the wall face and not through the floor', () => {
-    const face = P.BACK_WALL.position.z - P.BACK_WALL.size.z / 2
-    for (const f of P.WALL_FRAMES) expect(f.z + P.WALL_FRAME_DEPTH / 2).toBeCloseTo(face, 5)
-    expect(P.WALL_FRAMES[0].y - 1).toBeGreaterThan(0)
   })
 })

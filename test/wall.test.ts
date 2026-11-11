@@ -93,6 +93,16 @@ describe('slotAssign', () => {
     const e = entry(1)
     expect(slotAssign([e], 3)).toEqual([null, e, null])
   })
+  it('on the 4 gallery panels, a single entry takes the left of the middle two (the turning panel)', () => {
+    const e = entry(1)
+    expect(slotAssign([e], 4)).toEqual([null, e, null, null])
+    expect(slotAssign([e], 1)).toEqual([e])
+  })
+  it('fills 4 panels in order', () => {
+    const [a, b, c, d] = many(4)
+    expect(slotAssign([a, b], 4)).toEqual([a, b, null, null])
+    expect(slotAssign([a, b, c, d], 4)).toEqual([a, b, c, d])
+  })
   it('fills in order otherwise', () => {
     const [a, b, c] = many(3)
     expect(slotAssign([a, b], 3)).toEqual([a, b, null])

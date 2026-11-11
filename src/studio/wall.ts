@@ -1,4 +1,4 @@
-// The wall of fame: which entries the 3 panels show and when, labels, the middle panel's slow spin. Pure.
+// The wall of fame: which entries the panels show and when, labels, the middle panel's slow spin. Pure.
 import type { WallEntry } from '../api/types'
 
 export const WALL_LIMIT = 12
@@ -54,9 +54,9 @@ export function wallSpinFrame(now: number, frames: number): number {
   return Math.floor(now / (1000 / SPIN_FPS)) % frames
 }
 
-/** Entries to panels: a lone entry hangs in the middle, otherwise in order. */
+/** Entries to panels: a lone entry hangs in the middle (the left of the middle two, for an even count), otherwise in order. */
 export function slotAssign(visible: WallEntry[], slots: number): (WallEntry | null)[] {
-  if (visible.length === 1 && slots === 3) return [null, visible[0], null]
+  if (visible.length === 1 && slots > 1) return Array.from({ length: slots }, (_, i) => (i === Math.floor((slots - 1) / 2) ? visible[0] : null))
   return Array.from({ length: slots }, (_, i) => visible[i] ?? null)
 }
 

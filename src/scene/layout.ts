@@ -1,4 +1,4 @@
-import { engine, Entity, GltfContainer, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, TextShape, Transform } from '@dcl/sdk/ecs'
+import { ColliderLayer, engine, Entity, GltfContainer, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import * as P from './positions'
 
@@ -8,24 +8,14 @@ function flat(entity: Entity, colour: string) {
   Material.setPbrMaterial(entity, { albedoColor: Color4.fromHexString(colour), roughness: 1, metallic: 0, specularIntensity: 0 })
 }
 
-function box(b: P.Box, colour: string): Entity {
-  const e = engine.addEntity()
-  Transform.create(e, { position: Vector3.create(b.position.x, b.position.y, b.position.z), rotation: Quaternion.fromEulerDegrees(0, b.rotationY ?? 0, 0), scale: Vector3.create(b.size.x, b.size.y, b.size.z) })
-  MeshRenderer.setBox(e)
-  MeshCollider.setBox(e)
-  flat(e, colour)
-  return e
-}
+export type Layout = { virvi: Entity; hologram: Entity; wallFrames: Entity[]; wallTitle: Entity }
 
-export type Layout = { virvi: Entity; hologram: Entity; pedestal: Entity; wallFrames: Entity[]; wallTitle: Entity }
-
-/** Greybox studio: floor, low back wall, entrance arch, Virvi's spot, pedestal + hologram, wall of fame. */
+/** The studio building, Virvi's spot, the hologram over the lounge table, and the wall of fame on the gallery panels. */
 export function buildLayout(): Layout {
-  box(P.FLOOR, P.COLORS.floor)
-  box(P.BACK_WALL, P.COLORS.wall)
-  P.ARCH_POSTS.forEach((p) => box(p, P.COLORS.accent))
-  box(P.ARCH_LINTEL, P.COLORS.accent)
-  const pedestal = box(P.PEDESTAL, P.COLORS.wall)
+  const studio = engine.addEntity()
+  Transform.create(studio, { position: Vector3.create(P.STUDIO.position.x, P.STUDIO.position.y, P.STUDIO.position.z) })
+  // The building's *_collider boxes block walking only, so they never get in the way of clicks
+  GltfContainer.create(studio, { src: P.STUDIO.src, invisibleMeshesCollisionMask: ColliderLayer.CL_PHYSICS, visibleMeshesCollisionMask: 0 })
 
   const virvi = engine.addEntity()
   Transform.create(virvi, {
@@ -51,13 +41,19 @@ export function buildLayout(): Layout {
     transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND
   })
 
-  const wallFrames = P.WALL_FRAMES.map((c) =>
-    box({ position: c, size: { x: P.WALL_FRAME_SIZE, y: P.WALL_FRAME_SIZE, z: P.WALL_FRAME_DEPTH } }, P.COLORS.frame)
-  )
+  // A picture on each gallery panel (wall.ts paints them); a box so it has a little depth, clickable to look closer
+  const wallFrames = P.WALL_FRAMES.map((c) => {
+    const e = engine.addEntity()
+    Transform.create(e, { position: Vector3.create(c.x, c.y, c.z), scale: Vector3.create(P.WALL_FRAME_SIZE, P.WALL_FRAME_SIZE, P.WALL_FRAME_DEPTH) })
+    MeshRenderer.setBox(e)
+    MeshCollider.setBox(e, ColliderLayer.CL_POINTER)
+    Material.setPbrMaterial(e, { albedoColor: Color4.fromHexString(P.COLORS.panel), roughness: 1, metallic: 0, specularIntensity: 0 })
+    return e
+  })
 
   const wallTitle = engine.addEntity()
   Transform.create(wallTitle, { position: Vector3.create(P.WALL_TITLE.position.x, P.WALL_TITLE.position.y, P.WALL_TITLE.position.z) })
-  TextShape.create(wallTitle, { text: P.WALL_TITLE.text, fontSize: P.WALL_TITLE.fontSize, textColor: Color4.fromHexString(P.COLORS.accent) })
+  TextShape.create(wallTitle, { text: P.WALL_TITLE.text, fontSize: P.WALL_TITLE.fontSize, textColor: Color4.fromHexString(P.COLORS.title) })
 
-  return { virvi, hologram, pedestal, wallFrames, wallTitle }
+  return { virvi, hologram, wallFrames, wallTitle }
 }

@@ -181,8 +181,9 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     }))
   const fineButton = worldButton(rig, { x: -half - 0.55, y: 0.12, z: -0.02 }, { w: 0.6, h: 0.16 }, () => void check(true))
   const clipButton = worldButton(rig, { x: -half - 0.55, y: -0.08, z: -0.02 }, { w: 0.6, h: 0.16 }, () => void check(false))
-  const backButton = worldButton(rig, { x: 0, y: -half - 0.5, z: -0.02 }, { w: 1.4, h: 0.17 }, () => { wallEntry = null; frame = 0; redraw() })
-  const marketButton = worldButton(rig, { x: 0, y: -half - 0.72, z: -0.02 }, { w: 1.4, h: 0.17 }, () => { if (wallEntry?.marketplaceUrl) deps.openUrl(wallEntry.marketplaceUrl) })
+  // A wall entry's buttons take the right-hand column (its view buttons are hidden then): below the hologram is the lounge table
+  const backButton = worldButton(rig, { x: half + 0.9, y: 0.15, z: -0.02 }, { w: 1.4, h: 0.17 }, () => { wallEntry = null; frame = 0; redraw() })
+  const marketButton = worldButton(rig, { x: half + 0.9, y: -0.07, z: -0.02 }, { w: 1.4, h: 0.17 }, () => { if (wallEntry?.marketplaceUrl) deps.openUrl(wallEntry.marketplaceUrl) })
   backButton.set('Back to your design', 'on')
   marketButton.set('See it on the Marketplace')
   fineButton.set('Looks fine')

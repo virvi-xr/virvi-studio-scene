@@ -28,17 +28,33 @@ People view links there. Notifications also stay on the website, behind the bell
   `"/Applications/Blender 4.4.app/Contents/MacOS/Blender" -b -P tools/virvi.py -- --preview <dir>` (`--preview` also renders
   front, three-quarter, side and back views). `tools/standin.py` is the old capsule placeholder, kept for reference.
 
+## The studio building
+
+`models/virvi-studio.glb` is the owner's asset pack (`tools/studio/`, with its own README and source script), made ready for
+the scene by `tools/studio.py`:
+
+    "/Applications/Blender 4.4.app/Contents/MacOS/Blender" -b -P tools/studio.py [-- --preview <dir>]
+
+It opens the entrance (the glass door leaves go), sets the floor on the ground, turns the doorway towards the spawn, folds the
+pack's 18 materials into 4 (two small palette textures, the glass, the sign) and adds invisible `*_collider` boxes for the walls
+and furniture, so you can walk in through the doorway but not through the glass. The scene places it unrotated at (8, 0, 8);
+`src/scene/positions.ts` has where everything else sits in it (Virvi by the entrance, the hologram over the lounge table, the wall
+of fame on the 4 gallery panels). To change the furniture, edit `tools/studio/build_virvi_studio.py` (it needs trimesh), re-export
+the furnished GLB into `tools/studio/`, then rerun `tools/studio.py`; if a piece moves, update its collider in `COLLIDERS` there.
+`test/studio-model.test.ts` checks the result, and `tools/layout-mockup.py` renders `docs/layout/*.png` with everything in place
+(run `npm run layout:json` first after changing positions).
+
 ## The character contract
 
 `models/virvi.glb` is about 0.76 m tall, origin at the feet, facing +Z. It carries these animations:
 
-- Body: `idle`, `walk`, `run`, `wave`, `point`, `jump`, `sit`, `float`, `use_tech`, `sleep`.
+- Body: `idle`, `walk`, `run`, `wave`, `point`, `jump`, `sit`, `float`, `use_tech`, `sleep`, `think`, `sad`.
 - Face: 12 quads named `face_<expression>`, children of the `head` bone, sharing one texture `models/virvi-faces.png` (a 4x3 atlas). The
   expressions are happy, excited, curious, wink, laughing, surprised, determined, thinking, silly, proud, sad, sleepy; each has a
   `face_<expression>` animation that scales its quad to 1 and the other 11 to 0, played on its own layer next to a body clip.
 - Bones: `root`, `hips`, `spine`, `chest`, `neck`, `head`, `ear.L/R`, `upper_arm.L/R`, `forearm.L/R`, `hand.L/R`, `thigh.L/R`, `shin.L/R`,
   `foot.L/R`, `tail.1`, `tail.2`.
-- The tablet is a separate prop, `models/virvi-tablet.glb`.
+- The floating screen of `use_tech` is a separate prop, `models/virvi-tablet.glb`.
 
 `test/standin.test.ts` checks all of this.
 

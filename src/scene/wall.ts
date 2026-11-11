@@ -1,5 +1,5 @@
-// The wall of fame in the world: 3 framed panels on the back wall showing finished designs whose owners opted in.
-// Logic lives in studio/wall.ts; this only wires. Textures: 3 panels (the middle one swaps through its 12 frames).
+// The wall of fame in the world: a picture on each of the gallery's 4 panels, showing finished designs whose owners opted
+// in. Logic lives in studio/wall.ts; this only wires. Textures: one per panel (the second one swaps through its 12 frames).
 import { engine, Entity, InputAction, Material, MaterialTransparencyMode, pointerEventsSystem, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
 import type { StudioClient } from '../api/client'
@@ -17,7 +17,8 @@ export type WallDeps = {
   now(): number
 }
 
-const SLOTS = 3
+const SLOTS = WALL_FRAMES.length
+/** The panel that slowly turns its design; also where a lone entry goes (studio/wall.ts slotAssign). */
 const MIDDLE = 1
 const LABEL_DROP = WALL_FRAME_SIZE / 2 + 0.3
 
@@ -35,18 +36,19 @@ export function createWall(panels: Entity[], deps: WallDeps) {
   const labels = WALL_FRAMES.map((c) => {
     const e = engine.addEntity()
     Transform.create(e, { position: Vector3.create(c.x, c.y - LABEL_DROP, c.z - 0.08) })
-    TextShape.create(e, { text: '', fontSize: 1.3, width: WALL_FRAME_SIZE, textColor: Color4.White() })
+    TextShape.create(e, { text: '', fontSize: 1.3, width: WALL_FRAME_SIZE, textColor: Color4.fromHexString(COLORS.ink) })
     return e
   })
   const empty = engine.addEntity()
-  Transform.create(empty, { position: Vector3.create(WALL_FRAMES[MIDDLE].x, WALL_FRAMES[MIDDLE].y, WALL_FRAMES[MIDDLE].z - 0.1) })
-  TextShape.create(empty, { text: '', fontSize: 1.6, width: WALL_FRAME_SIZE, textWrapping: true, textColor: Color4.fromHexString(COLORS.accent) })
+  // Centred on the wall, between the two middle panels
+  Transform.create(empty, { position: Vector3.create(8, WALL_FRAMES[MIDDLE].y, WALL_FRAMES[MIDDLE].z - 0.1) })
+  TextShape.create(empty, { text: '', fontSize: 2, width: 3, textWrapping: true, textColor: Color4.fromHexString(COLORS.title) })
 
   function paint(slot: number, src: string | null) {
     if (shownFrame[slot] === src) return
     shownFrame[slot] = src
     if (!src) {
-      Material.setPbrMaterial(panels[slot], { albedoColor: Color4.fromHexString(COLORS.frame), roughness: 1, metallic: 0, specularIntensity: 0 })
+      Material.setPbrMaterial(panels[slot], { albedoColor: Color4.fromHexString(COLORS.panel), roughness: 1, metallic: 0, specularIntensity: 0 })
       return
     }
     const tex = Material.Texture.Common({ src })

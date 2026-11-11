@@ -1,57 +1,53 @@
 // Pure layout constants (no @dcl imports): metres, rotation in degrees. +Z is forward from the entrance.
 export type Vec3 = { x: number; y: number; z: number }
-export type Box = { position: Vec3; size: Vec3; rotationY?: number }
 
 export const PARCEL = 16
 export const MAX_HEIGHT = 20
 
 export const SPAWN: Vec3 = { x: 8, y: 0, z: 1 }
 
-/** Floor top is y 0; the slab sits just below it. */
-export const FLOOR: Box = { position: { x: 8, y: -0.05, z: 8 }, size: { x: 16, y: 0.1, z: 16 } }
+/**
+ * The studio building (models/virvi-studio.glb, built by tools/studio.py from the owner's asset pack): placed at the
+ * parcel centre, unrotated. Its floor is the ground, its open doorway faces the spawn (scene -Z, x 6.6 to 9.4) and the
+ * gallery wall with 4 blank panels is at the back. It carries its own invisible colliders for the walls and furniture.
+ */
+export const STUDIO = { src: 'models/virvi-studio.glb', position: { x: 8, y: 0, z: 8 } as Vec3 }
 
-/** Low back wall; the wall of fame hangs on its front face (z 15.25). */
-export const BACK_WALL: Box = { position: { x: 8, y: 1.9, z: 15.6 }, size: { x: 16, y: 3.8, z: 0.7 } }
-
-/** Entrance arch: two posts and a lintel, 3.2 m wide and 3 m tall, centred on x 8. */
-export const ARCH_POSTS: Box[] = [
-  { position: { x: 6.55, y: 1.35, z: 0.5 }, size: { x: 0.3, y: 2.7, z: 0.3 } },
-  { position: { x: 9.45, y: 1.35, z: 0.5 }, size: { x: 0.3, y: 2.7, z: 0.3 } }
-]
-export const ARCH_LINTEL: Box = { position: { x: 8, y: 2.85, z: 0.5 }, size: { x: 3.2, y: 0.3, z: 0.3 } }
+/** The round lounge table in the middle of the studio; the hologram floats over it. */
+export const LOUNGE_TABLE = { position: { x: 8, y: 0, z: 8.15 } as Vec3, radius: 1.1, top: 0.6 }
 
 /** Virvi's spot, facing the entrance (towards -Z, i.e. the spawn). */
 export const VIRVI_SPOT = { position: { x: 8, y: 0, z: 3.5 } as Vec3, rotationY: 180 }
 
-/** Pedestal + hologram sit 3 m to the left of the centre line so the wall of fame stays in view from the entrance. */
-export const HOLOGRAM_ROTATION_Y = -20 // hologram face (-Z when unrotated) turns ~20 deg towards +X, the spawn / Virvi side
-export const PEDESTAL: Box = { position: { x: 5, y: 0.4, z: 8 }, size: { x: 1.2, y: 0.8, z: 1.2 }, rotationY: HOLOGRAM_ROTATION_Y }
+/** Hologram plane over the lounge table, facing the entrance (an unrotated plane faces -Z). */
+export const HOLOGRAM_ROTATION_Y = 0
+export const HOLOGRAM = { position: { x: 8, y: 1.75, z: 8.15 } as Vec3, size: 1.6, rotationY: HOLOGRAM_ROTATION_Y }
 
-/** Hologram plane, centred above the pedestal, turned to face the entrance diagonally. */
-export const HOLOGRAM = { position: { x: 5, y: 1.6, z: 8 } as Vec3, size: 1.6, rotationY: HOLOGRAM_ROTATION_Y }
-
-/** Wall of fame: 3 frames of 2 x 2 m along z 15.2, centre height 2.2 m. */
-export const WALL_FRAME_SIZE = 2
+/**
+ * Wall of fame: one picture on each of the building's 4 gallery panels (2.66 x 3.18 m, centred 2.75 m up, front face
+ * at z 15.11), 2.3 m square and a little above centre so its label fits on the panel below it.
+ */
+export const WALL_FRAME_SIZE = 2.3
 export const WALL_FRAME_DEPTH = 0.1
-export const WALL_FRAMES: Vec3[] = [5.4, 8, 10.6].map((x) => ({ x, y: 2.2, z: 15.2 }))
+export const WALL_PANEL_FACE_Z = 15.11
+export const WALL_FRAMES: Vec3[] = [2.91, 6.3, 9.7, 13.09].map((x) => ({ x, y: 2.95, z: WALL_PANEL_FACE_Z - WALL_FRAME_DEPTH / 2 }))
 
+/** Between the tops of the panels (4.34) and the gallery's VIRVI sign (4.81). */
 export const WALL_TITLE = {
   text: 'Made with Virvi Design Studio',
-  position: { x: 8, y: 3.5, z: 15.2 } as Vec3,
-  fontSize: 3
+  position: { x: 8, y: 4.58, z: WALL_PANEL_FACE_Z - 0.02 } as Vec3,
+  fontSize: 2
 }
 
-export const COLORS = { floor: '#2a2438', wall: '#3b3150', accent: '#7fd6c2', frame: '#4a3f66', hologram: '#7fd6c2' }
+/** The building is pale stone and lilac; text on it is dark. */
+export const COLORS = { accent: '#7fd6c2', panel: '#d8d0de', ink: '#3b3150', title: '#5b4a78', hologram: '#7fd6c2' }
 
 /** Everything the Blender mockup needs, in one JSON-friendly object. */
 export const LAYOUT = {
   spawn: SPAWN,
-  floor: FLOOR,
-  backWall: BACK_WALL,
-  archPosts: ARCH_POSTS,
-  archLintel: ARCH_LINTEL,
+  studio: STUDIO,
+  loungeTable: LOUNGE_TABLE,
   virvi: VIRVI_SPOT,
-  pedestal: PEDESTAL,
   hologram: HOLOGRAM,
   wallFrames: { size: WALL_FRAME_SIZE, depth: WALL_FRAME_DEPTH, centres: WALL_FRAMES },
   wallTitle: WALL_TITLE,

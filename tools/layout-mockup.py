@@ -1,7 +1,8 @@
-"""Layout mockup: renders the greybox from docs/layout/positions.json (written from src/scene/positions.ts).
+"""Layout mockup: the studio building with Virvi, the hologram and the wall of fame where docs/layout/positions.json
+(written from src/scene/positions.ts by npm run layout:json) puts them.
 
 Run headless:  "/Applications/Blender 4.4.app/Contents/MacOS/Blender" -b -P tools/layout-mockup.py
-Writes docs/layout/spawn.png, top.png and pedestal.png. Scene (x, y, z) maps to Blender (x, z, y).
+Writes docs/layout/spawn.png, top.png and hologram.png. Scene (x, y, z) maps to Blender (x, z, y).
 """
 import json, math, os
 import bpy
@@ -66,16 +67,22 @@ def box(b, m, name):
 
 
 C = L["colors"]
-mf, mw, ma, mfr = mat("floor", C["floor"]), mat("wall", C["wall"]), mat("accent", C["accent"]), mat("frame", C["frame"])
-box(L["floor"], mf, "floor")
-box(L["backWall"], mw, "backWall")
-for i, p in enumerate(L["archPosts"]):
-    box(p, ma, "post%d" % i)
-box(L["archLintel"], ma, "lintel")
-box(L["pedestal"], mw, "pedestal")
+
+# The building: an unrotated glb at (8, 0, 8). The glTF importer puts glTF (x, y, z) at Blender (x, -z, y); the
+# explorer shows it at scene (8 - x, y, 8 + z), i.e. Blender (8 - x, 8 + z, y) here: a half turn about Z.
+bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, L["studio"]["src"]))
+for o in list(bpy.context.selected_objects):
+    if o.name.endswith("_collider"):
+        bpy.data.objects.remove(o, do_unlink=True)
+for o in [o for o in bpy.context.scene.objects if o.parent is None and o.type in ("MESH", "EMPTY")]:
+    o.location = B(L["studio"]["position"])
+    o.rotation_mode = "XYZ"  # the importer leaves objects in quaternion mode, where rotation_euler does nothing
+    o.rotation_euler[2] += math.radians(180)
+
+mpanel = mat("panel", C["panel"])
 fs = L["wallFrames"]
 for i, c in enumerate(fs["centres"]):
-    box({"position": c, "size": {"x": fs["size"], "y": fs["size"], "z": fs["depth"]}}, mfr, "frame%d" % i)
+    box({"position": c, "size": {"x": fs["size"], "y": fs["size"], "z": fs["depth"]}}, mpanel, "frame%d" % i)
 
 h = L["hologram"]
 bpy.ops.mesh.primitive_plane_add(size=1, location=B(h["position"]))
@@ -96,7 +103,8 @@ to.data.align_x = "CENTER"
 to.data.align_y = "CENTER"
 to.data.size = 0.3
 to.rotation_euler = (math.radians(90), 0, 0)
-to.data.materials.append(mat("title", C["accent"], emit=1.0))
+to.data.size = 0.2
+to.data.materials.append(mat("title", C["title"]))
 
 # Virvi: the glb imports facing -Y, which is towards the spawn
 bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, "models/virvi.glb"))
@@ -108,26 +116,29 @@ roots = [o for o in bpy.context.selected_objects if o.parent is None]
 # that is 0, i.e. the import orientation: facing -Y, towards the spawn.
 for o in roots:
     o.location = B(v["position"])
+    o.rotation_mode = "XYZ"
     o.rotation_euler[2] += math.radians(180 - v["rotationY"])
 
-# Light
+# Light: daylight through the glass, and a soft fill inside
 sc.world = bpy.data.worlds.new("w")
 sc.world.use_nodes = True
 bg = next(x for x in sc.world.node_tree.nodes if x.type == "BACKGROUND")
-bg.inputs["Color"].default_value = (0.3, 0.28, 0.36, 1)
-bg.inputs["Strength"].default_value = 1.0
+bg.inputs["Color"].default_value = (0.55, 0.62, 0.8, 1)
+bg.inputs["Strength"].default_value = 0.8
 bpy.ops.object.light_add(type="SUN", location=(8, 4, 12))
 sun = bpy.context.object
 sun.rotation_euler = (math.radians(45), 0, math.radians(20))
 sun.data.energy = 3.0
-bpy.ops.object.light_add(type="AREA", location=(8, 8, 3.7))
-bpy.context.object.data.energy = 600
-bpy.context.object.data.size = 8
+bpy.ops.object.light_add(type="AREA", location=(8, 8, 6.3))
+bpy.context.object.data.energy = 900
+bpy.context.object.data.size = 10
 
 
-def shoot(name, loc, rot, ortho=None, fov=90):
+def shoot(name, loc, rot, ortho=None, fov=90, clip=None):
     bpy.ops.object.camera_add(location=loc, rotation=rot)
     cam = bpy.context.object
+    if clip:
+        cam.data.clip_start = clip
     if ortho:
         cam.data.type = "ORTHO"
         cam.data.ortho_scale = ortho
@@ -144,8 +155,9 @@ def look_at(loc, target):
 
 
 s = L["spawn"]
-shoot("spawn", (s["x"], s["z"], 1.6), (math.radians(90), 0, 0))
-# Angled overview: high, behind-left of the entrance, looking at the middle of the parcel
-shoot("top", (-7, -8, 17), look_at((-7, -8, 17), (8, 8, 0.5)), fov=60)
-# Beside the pedestal: 3.5 m in front of it on the entrance side, eye height, looking at the hologram
-shoot("pedestal", (5.9, 4.5, 1.6), look_at((5.9, 4.5, 1.6), (5, 8, 1.3)), fov=75)
+shoot("spawn", (s["x"], s["z"], 1.6), look_at((s["x"], s["z"], 1.6), (8, 9, 1.3)), fov=80)
+# Straight down, the camera clipping everything above 5.5 m so the roof and ceiling are off
+shoot("top", (8, 8, 30), (0, 0, 0), ortho=17, clip=24.5)
+# In front of the lounge, eye height, looking at the hologram
+h = L["hologram"]
+shoot("hologram", (8, 4.6, 1.6), look_at((8, 4.6, 1.6), (h["position"]["x"], h["position"]["z"], h["position"]["y"])), fov=70)
