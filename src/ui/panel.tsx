@@ -7,7 +7,7 @@ import { MAX_PROMPT, messageText, outOfPrompts, promptBody, promptsBlocked, prom
 import { PAUSED_NOTE } from '../studio/copy'
 import type { LoopState, StudioLoop } from '../studio/loop'
 import { acceptRefusal, boxState, canPrompt, designLabel, nearbyInvitable, peopleRefusal, senderLabel, showSenders, VIEWER_NOTE, type NearbyPlayer } from '../studio/people'
-import { actionRefusal, LeaveConfirm } from '../studio/roles'
+import { actionRefusal, LeaveConfirm, refusalToShow, topUpAllowed } from '../studio/roles'
 import { pageMessages } from '../studio/state'
 import { Btn, C } from './kit'
 import { Invites } from './invites'
@@ -191,7 +191,7 @@ function PanelUi() {
 
       {inPeople && detail && (
         <PeopleView
-          members={s?.people?.members ?? detail.members} meId={meId} role={role} isOwner={role === 'owner'} busy={ui.sending}
+          loading={!s?.people} members={s?.people?.members ?? detail.members} meId={meId} role={role} isOwner={role === 'owner'} busy={ui.sending}
           nearby={role === 'owner' ? nearbyInvitable(deps.players(), deps.meWallet(), s?.people ?? null) : []}
           refusal={ui.peopleRefusal} leaveArmed={ui.leave.armed(Date.now())}
           onInvite={(p, r) => void invite(p, r)} onLeave={() => void leaveDesign()}
@@ -234,13 +234,13 @@ function PanelUi() {
           <Btn label="Send" primary disabled={!canSend} onPress={() => send(promptBody(ui.draft, pick ? ui.ticks.ticked : null))} />
         </UiEntity>
       )}
-      {ui.refusal && <Label value={ui.refusal.text} fontSize={17} color={C.red} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', margin: { top: 6 } }} />}
-      {ui.refusal?.action === 'fix' && <Btn label="Fix it" onPress={() => send({ fixChecks: true })} disabled={ui.sending} />}
+      {refusalToShow(ui.refusal?.text ?? null, viewer) && <Label value={ui.refusal?.text ?? ''} fontSize={17} color={C.red} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', margin: { top: 6 } }} />}
+      {mayPrompt && ui.refusal?.action === 'fix' && <Btn label="Fix it" onPress={() => send({ fixChecks: true })} disabled={ui.sending} />}
 
       {studio && usage && (
         <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', alignItems: 'center', margin: { top: 8 } }}>
           <Label value={promptsLine(usage)} fontSize={16} color={C.dim} uiTransform={{ margin: { right: 10 } }} />
-          {mayPrompt && (out || ui.refusal?.action === 'topup') && deps.onTopUp && <Btn label="Top up" onPress={deps.onTopUp} height={32} fontSize={16} />}
+          {topUpAllowed(detail) && (out || ui.refusal?.action === 'topup') && deps.onTopUp && <Btn label="Top up" onPress={deps.onTopUp} height={32} fontSize={16} />}
         </UiEntity>
       )}
     </UiEntity>

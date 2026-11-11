@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { holoControls, actionRefusal, inviteSay, LOST_LINE, LeaveConfirm, NEARBY_MAX, nearbyRows, memberRows, LEAVE_CONFIRM_MS } from '../src/studio/roles'
+import { holoControls, actionRefusal, inviteSay, LOST_LINE, LeaveConfirm, NEARBY_MAX, nearbyRows, memberRows, LEAVE_CONFIRM_MS, updateLines, topUpAllowed, refusalToShow } from '../src/studio/roles'
 import { VIEWER_NOTE } from '../src/studio/people'
 
 describe('holoControls', () => {
@@ -71,5 +71,29 @@ describe('lists', () => {
       { userId: 'b', displayName: null, role: 'viewer', joinedAt: '' },
     ], 'a')
     expect(rows).toEqual([{ key: 'a', text: 'Ana (You) · Owner' }, { key: 'b', text: 'Someone · Viewer' }])
+  })
+})
+
+describe('updateLines', () => {
+  const inv = (n: string) => ({ inviterName: 'Ana', designName: n })
+  it('nothing', () => expect(updateLines(false, [])).toBeNull())
+  it('one invite', () => expect(updateLines(false, [inv('A')])).toBe('Ana invited you to A.'))
+  it('several invites', () => {
+    expect(updateLines(false, [inv('A'), inv('B')])).toBe('Ana invited you to A. And 1 more invite in the panel.')
+    expect(updateLines(false, [inv('A'), inv('B'), inv('C')])).toBe('Ana invited you to A. And 2 more invites in the panel.')
+  })
+  it('lost first', () => expect(updateLines(true, [inv('A')])).toBe(`${LOST_LINE} Ana invited you to A.`))
+  it('lost alone', () => expect(updateLines(true, [])).toBe(LOST_LINE))
+})
+describe('gates', () => {
+  it('topUpAllowed', () => {
+    expect(topUpAllowed(null)).toBe(true)
+    expect(topUpAllowed({ role: 'owner' })).toBe(true)
+    expect(topUpAllowed({ role: 'viewer' })).toBe(false)
+  })
+  it('refusalToShow', () => {
+    expect(refusalToShow(VIEWER_NOTE, true)).toBeNull()
+    expect(refusalToShow(VIEWER_NOTE, false)).toBe(VIEWER_NOTE)
+    expect(refusalToShow('x', true)).toBe('x')
   })
 })

@@ -13,6 +13,8 @@ export type PeopleProps = {
   /** Empty for a non-owner. */
   nearby: NearbyPlayer[]
   isOwner: boolean
+  /** The people haven't been read yet. */
+  loading: boolean
   busy: boolean
   refusal: string | null
   leaveArmed: boolean
@@ -31,7 +33,7 @@ export function PeopleView(p: PeopleProps) {
       {p.isOwner && (
         <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', margin: { top: 8 } }}>
           <Label value="Nearby" fontSize={18} color={C.accent} uiTransform={{ margin: { bottom: 4 } }} />
-          {near.length === 0 && <Label value="Nobody else is here right now." fontSize={17} color={C.muted} />}
+          {near.length === 0 && <Label value={p.loading ? 'Loading…' : 'Nobody else is here right now.'} fontSize={17} color={C.muted} />}
           {near.map((n) => (
             <UiEntity key={n.userId} uiTransform={{ width: '100%', flexDirection: 'row', alignItems: 'center', margin: { bottom: 4 } }}>
               <Label value={n.name || 'Someone'} fontSize={17} color={C.text} uiTransform={{ width: 170 }} />

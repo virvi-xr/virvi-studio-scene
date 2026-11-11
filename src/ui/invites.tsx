@@ -6,7 +6,7 @@ import { Btn, C } from './kit'
 
 export function Invites(props: { invites: MyInvite[]; busy: boolean; onAccept: (i: MyInvite) => void; onDecline: (i: MyInvite) => void; refusal: string | null }) {
   const { invites, busy, onAccept, onDecline, refusal } = props
-  if (invites.length === 0) return null
+  if (invites.length === 0 && !refusal) return null
   return (
     <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', margin: { bottom: 8 } }}>
       {invites.slice(0, 3).map((i) => (
@@ -18,6 +18,7 @@ export function Invites(props: { invites: MyInvite[]; busy: boolean; onAccept: (
           </UiEntity>
         </UiEntity>
       ))}
+      {invites.length > 3 && <Label value={`And ${invites.length - 3} more.`} fontSize={16} color={C.dim} />}
       {refusal && <Label value={refusal} fontSize={16} color={C.red} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%' }} />}
     </UiEntity>
   )

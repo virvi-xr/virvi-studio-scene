@@ -11,7 +11,7 @@ import { StudioClient, type Fetcher } from './api/client'
 import { buildLayout } from './scene/layout'
 import { trackPlayers, playersHere, meWallet } from './scene/players'
 import { InviteNotices } from './studio/people'
-import { inviteSay, LOST_LINE } from './studio/roles'
+import { updateLines } from './studio/roles'
 import { createVirvi } from './scene/virvi'
 import { createWall } from './scene/wall'
 import { createHologram } from './scene/hologram'
@@ -68,8 +68,8 @@ export async function main() {
     hologram.update(state)
     if (topWatch.active && topWatch.check(state.usage, Date.now()) === 'done') { topWatch.close(); loop?.watchUsage(false) }
     updatePanel(state, d.mood.line)
-    for (const i of notices.take(state.invites)) virvi.say(inviteSay(i))
-    if (state.lost) virvi.say(LOST_LINE)
+    const line = updateLines(state.lost, notices.take(state.invites))
+    if (line) virvi.say(line)
   }, { now: () => Date.now(), onTick: (fn) => engine.addSystem(() => fn()) })
 
   let toppingUp = false

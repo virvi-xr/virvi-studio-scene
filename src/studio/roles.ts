@@ -20,6 +20,23 @@ export function actionRefusal(body: RefusalBody & { error?: string }, now: Date)
 export const inviteSay = (i: Pick<MyInvite, 'inviterName' | 'designName'>): string => `${i.inviterName ?? 'Someone'} invited you to ${i.designName}.`
 export const LOST_LINE = 'You’re no longer on that design.'
 
+/** One Virvi line for an update: the lost line first, then the new invites (the first, and a count of the rest). */
+export function updateLines(lost: boolean, invites: Pick<MyInvite, 'inviterName' | 'designName'>[]): string | null {
+  const parts: string[] = []
+  if (lost) parts.push(LOST_LINE)
+  if (invites.length > 0) {
+    const more = invites.length - 1
+    parts.push(more === 0 ? inviteSay(invites[0]) : `${inviteSay(invites[0])} And ${more} more invite${more === 1 ? '' : 's'} in the panel.`)
+  }
+  return parts.length ? parts.join(' ') : null
+}
+
+/** Top up shows unless the active design is one the visitor can't prompt on (no design: it shows). */
+export const topUpAllowed = (detail: { role: Role | null } | null): boolean => !detail || canPrompt(detail.role)
+
+/** The refusal line to draw; the viewer note isn't repeated when it already replaces the input. */
+export const refusalToShow = (text: string | null, viewer: boolean): string | null => (viewer && text === VIEWER_NOTE ? null : text)
+
 export const LEAVE_CONFIRM_MS = 6000
 
 /** Leave's second-click confirm: the first click arms it for 6 s, the second leaves. */
