@@ -251,3 +251,68 @@ describe('token hygiene', () => {
     for (const s of spies) expect(s).not.toHaveBeenCalled()
   })
 })
+
+describe('collaboration calls', () => {
+  const ME = { ...STUDIO, user: { id: 'u-1', displayName: 'Ada', email: 'a@b.c', role: 'user' } }
+  async function signedIn(plain?: (c: Call, n: number) => any) {
+    const s = setup({ signed: () => res(200, ME), plain })
+    await s.client.signIn()
+    return s
+  }
+
+  it('me() reflects a studio sign-in, and is cleared by a guest or not_studio re-sign', async () => {
+    const { client } = setup({ signed: (n) => (n === 1 ? res(200, ME) : n === 2 ? res(200, { verified: false }) : n === 3 ? res(200, ME) : res(200, { verified: true })) })
+    expect(client.me()).toBeNull()
+    await client.signIn()
+    expect(client.me()).toEqual({ id: 'u-1', displayName: 'Ada' })
+    await client.signIn()
+    expect(client.me()).toBeNull()
+    await client.signIn()
+    expect(client.me()).not.toBeNull()
+    await client.signIn()
+    expect(client.me()).toBeNull()
+  })
+  it('an unavailable re-sign keeps me', async () => {
+    const { client } = setup({ signed: (n) => (n === 1 ? res(200, ME) : res(503, {})) })
+    await client.signIn()
+    await client.signIn()
+    expect(client.me()).toEqual({ id: 'u-1', displayName: 'Ada' })
+  })
+  it('people', async () => {
+    const { client, plainCalls } = await signedIn()
+    await client.people('d 1')
+    expect(plainCalls[0].url).toBe('https://api.virvi.io/api/studio/designs/d%201/people')
+    expect(plainCalls[0].init.method).toBe('GET')
+  })
+  it('inviteWallet posts a lower-cased wallet and the role', async () => {
+    const { client, plainCalls } = await signedIn()
+    await client.inviteWallet('d1', '0xABCdef', 'viewer')
+    expect(plainCalls[0].url).toBe('https://api.virvi.io/api/studio/designs/d1/invites')
+    expect(plainCalls[0].init.method).toBe('POST')
+    expect(JSON.parse(plainCalls[0].init.body!)).toEqual({ wallet: '0xabcdef', role: 'viewer' })
+  })
+  it('myInvites, acceptInvite, declineInvite', async () => {
+    const { client, plainCalls } = await signedIn()
+    await client.myInvites()
+    await client.acceptInvite('i1')
+    await client.declineInvite('i1')
+    expect(plainCalls.map((c) => [c.init.method, c.url])).toEqual([
+      ['GET', 'https://api.virvi.io/api/studio/invites'],
+      ['POST', 'https://api.virvi.io/api/studio/invites/i1/accept'],
+      ['POST', 'https://api.virvi.io/api/studio/invites/i1/decline'],
+    ])
+  })
+  it('leave deletes the visitor’s own membership, using me().id', async () => {
+    const { client, plainCalls } = await signedIn((): any => res(204))
+    const r = await client.leave('d1')
+    expect(plainCalls[0].init.method).toBe('DELETE')
+    expect(plainCalls[0].url).toBe('https://api.virvi.io/api/studio/designs/d1/members/u-1')
+    expect(plainCalls[0].init.body).toBeUndefined()
+    expect(r.ok).toBe(true)
+  })
+  it('leave without me is not_signed_in and sends nothing', async () => {
+    const { client, plainCalls } = setup()
+    expect(await client.leave('d1')).toEqual({ ok: false, status: 0, body: { code: 'not_signed_in' } })
+    expect(plainCalls).toHaveLength(0)
+  })
+})

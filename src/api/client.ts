@@ -1,5 +1,5 @@
 import { handoffUrlFor } from '../lib/urls'
-import type { DesignDetail, FinalizeQuote, PublicDesign, StudioKind, Usage, WallEntry, WallState } from './types'
+import type { DesignDetail, MyInvite, People, Role, FinalizeQuote, PublicDesign, StudioKind, Usage, WallEntry, WallState } from './types'
 
 export type Fetcher = (
   url: string,
@@ -25,6 +25,7 @@ const NOT_SIGNED_IN: ApiResult<never> = { ok: false, status: 0, body: { code: 'n
 export class StudioClient {
   private token: string | null = null
   private signedInAt = 0
+  private who: { id: string; displayName: string } | null = null
   private signing: Promise<SignInResult> | null = null
 
   constructor(private apiUrl: string, private deps: StudioClientDeps) {}
@@ -52,12 +53,21 @@ export class StudioClient {
     }
     // A truncated or unparseable 2xx body says nothing about the visitor: keep the token, like a network failure
     if (!data || typeof data !== 'object') return 'unavailable'
-    if (data.verified !== true) { this.token = null; return 'guest' }
-    if (data.studio !== true || typeof data.accessToken !== 'string') { this.token = null; return 'not_studio' }
+    if (data.verified !== true) { this.clear(); return 'guest' }
+    if (data.studio !== true || typeof data.accessToken !== 'string') { this.clear(); return 'not_studio' }
     this.token = data.accessToken
+    const u = data.user
+    this.who = u && typeof u.id === 'string' && u.id
+      ? { id: u.id, displayName: typeof u.displayName === 'string' && u.displayName ? u.displayName : this.deps.displayName() }
+      : null
     this.signedInAt = this.deps.now()
     return 'studio'
   }
+
+  private clear(): void { this.token = null; this.who = null }
+
+  /** The visitor's own user id and name, from the last studio sign-in. Cleared with the token. */
+  me(): { id: string; displayName: string } | null { return this.who }
 
   /** A studio pass is held. A re-sign that comes back guest or not_studio clears it; the loop then signs in again. */
   hasToken(): boolean { return this.token !== null }
@@ -70,6 +80,7 @@ export class StudioClient {
 
   get<T>(path: string): Promise<ApiResult<T>> { return this.request<T>('GET', path) }
   post<T>(path: string, body?: unknown): Promise<ApiResult<T>> { return this.request<T>('POST', path, body ?? {}) }
+  delete<T>(path: string): Promise<ApiResult<T>> { return this.request<T>('DELETE', path) }
   put<T>(path: string, body: unknown): Promise<ApiResult<T>> { return this.request<T>('PUT', path, body) }
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<ApiResult<T>> {
@@ -126,6 +137,18 @@ export class StudioClient {
   finalizeRenders(id: string) { return this.post<any>(`/api/studio/designs/${enc(id)}/finalize-renders`) }
   setWall(id: string, body: { shown: boolean; marketplaceUrl?: string | null }) {
     return this.put<WallState>(`/api/studio/designs/${enc(id)}/wall`, body)
+  }
+  people(id: string) { return this.get<People>(`/api/studio/designs/${enc(id)}/people`) }
+  inviteWallet(id: string, wallet: string, role: Exclude<Role, 'owner'>) {
+    return this.post<{ invite: { id: string; email: string | null; wallet: string | null; role: Role; expiresAt: string; link: string } }>(
+      `/api/studio/designs/${enc(id)}/invites`, { wallet: wallet.toLowerCase(), role })
+  }
+  myInvites() { return this.get<MyInvite[]>('/api/studio/invites') }
+  acceptInvite(inviteId: string) { return this.post<{ designId: string; role: Role }>(`/api/studio/invites/${enc(inviteId)}/accept`) }
+  declineInvite(inviteId: string) { return this.post<unknown>(`/api/studio/invites/${enc(inviteId)}/decline`) }
+  leave(id: string): Promise<ApiResult<unknown>> {
+    if (!this.who) return Promise.resolve(NOT_SIGNED_IN)
+    return this.delete<unknown>(`/api/studio/designs/${enc(id)}/members/${enc(this.who.id)}`)
   }
   /** The public wall: no pass, no sign-in needed. */
   wall(limit: number, offset: number) {

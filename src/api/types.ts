@@ -18,6 +18,24 @@ export type Usage = {
   paused?: boolean
 }
 
+export type Role = 'owner' | 'collaborator' | 'viewer'
+
+export type Member = { userId: string; displayName: string | null; role: Role; joinedAt: string }
+
+export type MyInvite = {
+  id: string
+  designId: string
+  designName: string
+  inviterName: string | null
+  role: 'collaborator' | 'viewer'
+  expiresAt: string
+}
+
+export type People = {
+  members: Member[]
+  invites?: { id: string; email: string | null; wallet: string | null; role: 'collaborator' | 'viewer'; expiresAt: string }[]
+}
+
 export type PublicDesign = {
   id: string
   name: string
@@ -28,6 +46,8 @@ export type PublicDesign = {
   lastJobAt: string | null
   finalizedAt: string | null
   createdAt: string
+  role: Role
+  ownerName: string | null
 }
 
 export type Checker = { pass: boolean; failures: number; warnings: number; triangles?: { count: number; limit: number } | null } | null
@@ -59,6 +79,7 @@ export type Message = {
   proposal: { slots: { category: string; recommended: boolean; reason?: string }[] } | null
   jobId: string | null
   createdAt: string
+  sender: { userId: string; displayName: string | null } | null
 }
 
 export type WallState = { shown: boolean; hidden: boolean; marketplaceUrl: string | null }
@@ -68,6 +89,8 @@ export type DesignDetail = {
   wall: WallState
   pieces: Piece[]
   messages: Message[]
+  role: Role | null
+  members: Member[]
   activeJob: {
     id: string
     type: 'prompt' | 'render' | 'finalize' | string
@@ -75,6 +98,7 @@ export type DesignDetail = {
     fixClipping?: { emote: string; bodyShape: 'male' | 'female'; outfit: string } | null
     phase: string | null
     progress: string[]
+    senderName: string | null
   } | null
   set: {
     revisions: string
