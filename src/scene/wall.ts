@@ -1,6 +1,6 @@
 // The wall of fame in the world: a picture on each of the gallery's 4 panels, showing finished designs whose owners opted
 // in. Logic lives in studio/wall.ts; this only wires. Textures: one per panel (the second one swaps through its 12 frames).
-import { engine, Entity, InputAction, Material, MaterialTransparencyMode, pointerEventsSystem, TextShape, Transform } from '@dcl/sdk/ecs'
+import { engine, Entity, TextAlignMode, InputAction, Material, MaterialTransparencyMode, pointerEventsSystem, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
 import type { StudioClient } from '../api/client'
 import type { WallEntry } from '../api/types'
@@ -40,9 +40,12 @@ export function createWall(panels: Entity[], deps: WallDeps) {
     return e
   })
   const empty = engine.addEntity()
-  // Centred on the wall, between the two middle panels
-  Transform.create(empty, { position: Vector3.create(8, WALL_FRAMES[MIDDLE].y, WALL_FRAMES[MIDDLE].z - 0.1) })
-  TextShape.create(empty, { text: '', fontSize: 2, width: 3, textWrapping: true, textColor: Color4.fromHexString(COLORS.title) })
+  // Inside the panel a lone entry would take, wrapped to its width (between panels it ran over the frames)
+  Transform.create(empty, { position: Vector3.create(WALL_FRAMES[MIDDLE].x, WALL_FRAMES[MIDDLE].y, WALL_FRAMES[MIDDLE].z - 0.1) })
+  TextShape.create(empty, {
+    text: '', fontSize: 2.2, width: WALL_FRAME_SIZE * 0.8, height: WALL_FRAME_SIZE * 0.8, textWrapping: true,
+    textAlign: TextAlignMode.TAM_MIDDLE_CENTER, textColor: Color4.fromHexString(COLORS.title),
+  })
 
   function paint(slot: number, src: string | null) {
     if (shownFrame[slot] === src) return

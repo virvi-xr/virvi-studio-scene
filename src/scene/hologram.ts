@@ -14,6 +14,7 @@ import type { LoopState } from '../studio/loop'
 import { freshWallEntry, wallLabel, wallTakeoverEnds, type TakeoverAt } from '../studio/wall'
 import { checkUi, viewChoices, ViewAsks, viewStatus, type ViewChoice } from '../studio/views'
 import { worldButton, type WorldButton } from './buttons'
+import { BACK, CLIP, FINE, LEFT_ARROW, MARKET, RIGHT_ARROW, type Rect } from './holo-layout'
 import { createFinalize, type FinalizeDeps } from './finalize'
 import { HOLOGRAM } from './positions'
 
@@ -69,7 +70,7 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
   })
 
   let state: LoopState | null = null
-  const finalize = createFinalize(rig, half, { client: deps.client, loop: deps.loop, webOrigin: deps.webOrigin, openUrl: deps.openUrl, say: deps.say, now: () => Date.now(), redraw: () => redraw(), onWallChange: deps.onWallChange })
+  const finalize = createFinalize(rig, { client: deps.client, loop: deps.loop, webOrigin: deps.webOrigin, openUrl: deps.openUrl, say: deps.say, now: () => Date.now(), redraw: () => redraw(), onWallChange: deps.onWallChange })
   let category: string | null = null
   let picked: string | null = null // view key
   let frame = 0
@@ -163,12 +164,13 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     }
   }
 
+  const at = (r: Rect) => ({ x: r.x, y: r.y, z: -0.02 })
   // ◀ ▶: one frame per press, and 12 frames a second while held
   let holding = 0
   let held = 0
   const step = (dir: number) => { frame = urls.length ? (frame + dir + urls.length) % urls.length : 0; showFrame() }
-  const left = worldButton(rig, { x: -half - 0.17, y: 0, z: -0.02 }, { w: 0.2, h: 0.3 }, () => { holding = -1; held = 0; step(-1) }, () => { holding = 0 })
-  const right = worldButton(rig, { x: half + 0.17, y: 0, z: -0.02 }, { w: 0.2, h: 0.3 }, () => { holding = 1; held = 0; step(1) }, () => { holding = 0 })
+  const left = worldButton(rig, at(LEFT_ARROW), LEFT_ARROW, () => { holding = -1; held = 0; step(-1) }, () => { holding = 0 })
+  const right = worldButton(rig, at(RIGHT_ARROW), RIGHT_ARROW, () => { holding = 1; held = 0; step(1) }, () => { holding = 0 })
   left.set('<')
   right.set('>')
 
@@ -179,11 +181,11 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
       const p = state?.detail?.pieces[i]
       if (p) { wallEntry = null; category = p.category; picked = null; note = null; redraw() }
     }))
-  const fineButton = worldButton(rig, { x: -half - 0.55, y: 0.12, z: -0.02 }, { w: 0.6, h: 0.16 }, () => void check(true))
-  const clipButton = worldButton(rig, { x: -half - 0.55, y: -0.08, z: -0.02 }, { w: 0.6, h: 0.16 }, () => void check(false))
+  const fineButton = worldButton(rig, at(FINE), FINE, () => void check(true))
+  const clipButton = worldButton(rig, at(CLIP), CLIP, () => void check(false))
   // A wall entry's buttons take the right-hand column (its view buttons are hidden then): below the hologram is the lounge table
-  const backButton = worldButton(rig, { x: half + 0.9, y: 0.15, z: -0.02 }, { w: 1.4, h: 0.17 }, () => { wallEntry = null; frame = 0; redraw() })
-  const marketButton = worldButton(rig, { x: half + 0.9, y: -0.07, z: -0.02 }, { w: 1.4, h: 0.17 }, () => { if (wallEntry?.marketplaceUrl) deps.openUrl(wallEntry.marketplaceUrl) })
+  const backButton = worldButton(rig, at(BACK), BACK, () => { wallEntry = null; frame = 0; redraw() })
+  const marketButton = worldButton(rig, at(MARKET), MARKET, () => { if (wallEntry?.marketplaceUrl) deps.openUrl(wallEntry.marketplaceUrl) })
   backButton.set('Back to your design', 'on')
   marketButton.set('See it on the Marketplace')
   fineButton.set('Looks fine')

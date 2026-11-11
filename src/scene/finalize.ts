@@ -8,6 +8,7 @@ import { actionRefusal, holoControls } from '../studio/roles'
 import type { LoopState, StudioLoop } from '../studio/loop'
 import { isFinalized, revisionKeyOf } from '../studio/state'
 import { worldButton } from './buttons'
+import { DOWNLOAD, FINALIZE, WALL_TOGGLE, type Rect } from './holo-layout'
 
 export type FinalizeDeps = {
   client: Pick<StudioClient, 'finalizeQuote' | 'finalizeRenders' | 'checkoutUrl' | 'setWall'>
@@ -21,8 +22,8 @@ export type FinalizeDeps = {
   onWallChange?(): void
 }
 
-export function createFinalize(rig: Entity, half: number, deps: FinalizeDeps) {
-  const x = -half - 0.7
+export function createFinalize(rig: Entity, deps: FinalizeDeps) {
+  const at = (r: Rect) => ({ x: r.x, y: r.y, z: -0.02 })
   const watch = new CheckoutWatch()
   let state: LoopState | null = null
   let label: string | null = null // the Finalize button's price, for `quoteKey`
@@ -70,12 +71,12 @@ export function createFinalize(rig: Entity, half: number, deps: FinalizeDeps) {
     }
   }
 
-  const finalizeButton = worldButton(rig, { x, y: -0.4, z: -0.02 }, { w: 0.9, h: 0.18 }, () => void finalize())
-  const downloadButton = worldButton(rig, { x, y: -0.6, z: -0.02 }, { w: 0.9, h: 0.18 }, () => {
+  const finalizeButton = worldButton(rig, at(FINALIZE), FINALIZE, () => void finalize())
+  const downloadButton = worldButton(rig, at(DOWNLOAD), DOWNLOAD, () => {
     const designId = id()
     if (designId) deps.openUrl(`${deps.webOrigin}/studio/${encodeURIComponent(designId)}`)
   })
-  const wallButton = worldButton(rig, { x, y: -0.8, z: -0.02 }, { w: 0.9, h: 0.18 }, () => void toggleWall())
+  const wallButton = worldButton(rig, at(WALL_TOGGLE), WALL_TOGGLE, () => void toggleWall())
   downloadButton.set('Download on Virvi', 'on')
 
   async function fetchQuote(designId: string, key: string) {

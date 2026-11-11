@@ -1,7 +1,8 @@
 // World buttons: a flat panel with a label, clickable, that can be hidden (and stops taking clicks while hidden).
-import { ColliderLayer, engine, Entity, InputAction, Material, MeshCollider, MeshRenderer, pointerEventsSystem, TextShape, Transform, VisibilityComponent } from '@dcl/sdk/ecs'
+import { ColliderLayer, TextAlignMode, engine, Entity, InputAction, Material, MeshCollider, MeshRenderer, pointerEventsSystem, TextShape, Transform, VisibilityComponent } from '@dcl/sdk/ecs'
 import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
 import type { Vec3 } from './positions'
+import { labelFontSize } from './holo-layout'
 
 export type ButtonLook = 'idle' | 'on' | 'off'
 
@@ -22,7 +23,7 @@ export function worldButton(parent: Entity, at: Vec3, size: { w: number; h: numb
   const text = engine.addEntity()
   // A child of the button would be squashed by its scale, so the label is the button's sibling, just in front of it
   Transform.create(text, { parent, position: Vector3.create(at.x, at.y, at.z - 0.01) })
-  TextShape.create(text, { text: '', fontSize: 1, textColor: Color4.White() })
+  TextShape.create(text, { text: '', fontSize: 1, textAlign: TextAlignMode.TAM_MIDDLE_CENTER, textColor: Color4.White() })
   VisibilityComponent.create(text, { visible: true })
 
   let look: ButtonLook | null = null
@@ -33,7 +34,12 @@ export function worldButton(parent: Entity, at: Vec3, size: { w: number; h: numb
   const button: WorldButton = {
     entity: e,
     set(l, k = 'idle') {
-      if (l !== label) { label = l; TextShape.getMutable(text).text = l }
+      if (l !== label) {
+        label = l
+        const t = TextShape.getMutable(text)
+        t.text = l
+        t.fontSize = labelFontSize(l, size.w, size.h)
+      }
       if (k !== look) {
         look = k
         Material.setPbrMaterial(e, { albedoColor: Color4.fromHexString(LOOKS[k]), emissiveColor: Color3.fromHexString(LOOKS[k]), emissiveIntensity: 0.4, roughness: 1, metallic: 0, specularIntensity: 0 })
