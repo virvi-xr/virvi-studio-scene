@@ -18,13 +18,15 @@ People view links there. Notifications also stay on the website, behind the bell
 
 ## Commands (Node 22: `source ~/.nvm/nvm.sh && nvm use 22`)
 
-- `npm test` runs the unit tests (including the stand-in character contract and the budget check).
+- `npm test` runs the unit tests (including the character contract and the budget check).
 - `npx tsc --noEmit` type-checks.
 - `npm run build` builds `bin/index.js`.
 - `npm run budget` prints triangles, materials, textures and file sizes against the budget (run it after a build; exits 1 over 15 MB).
 - `npm start` runs the local preview.
-- `tools/standin.py` regenerates the stand-in Virvi (`models/virvi.glb`, `models/virvi-faces.png`, `models/virvi-tablet.glb`):
-  `"/Applications/Blender 4.4.app/Contents/MacOS/Blender" -b -P tools/standin.py`.
+- `tools/virvi.py` builds Virvi from the owner's character sheet (`models/virvi.glb`, `models/virvi-tablet.glb`). Paint the faces
+  first, then build: `python3 tools/virvi_faces.py` (needs Pillow), then
+  `"/Applications/Blender 4.4.app/Contents/MacOS/Blender" -b -P tools/virvi.py -- --preview <dir>` (`--preview` also renders
+  front, three-quarter, side and back views). `tools/standin.py` is the old capsule placeholder, kept for reference.
 
 ## The character contract
 
@@ -75,10 +77,10 @@ Use Node 22 (`source ~/.nvm/nvm.sh && nvm use 22`).
 Before going live, walk through the in-world checklist in [`docs/checks/in-world.md`](docs/checks/in-world.md). These checks could not be
 run in a browser preview.
 
-## Swapping in the real Virvi (Part 3)
+## Changing Virvi
 
-Replace `models/virvi.glb` and `models/virvi-faces.png`, run `npm test` (the stand-in test checks the character contract), then rebuild with
-`npm run build` and re-check the budget with `npm run budget`.
+Edit `tools/virvi_faces.py` (the 12 expressions) or `tools/virvi.py` (shapes, colours, animations), rebuild as above, run
+`npm test` (it checks the character contract and a 4,500-triangle cap), then `npm run build` and `npm run budget`.
 
 ## Spike result
 

@@ -52,7 +52,7 @@ const BONES = [
   'thigh.L', 'thigh.R', 'shin.L', 'shin.R', 'foot.L', 'foot.R', 'tail.1', 'tail.2'
 ]
 
-describe('stand-in virvi.glb', () => {
+describe('virvi.glb (the character contract)', () => {
   const gltf = readGlbJson('models/virvi.glb')
   const nodeNames = gltf.nodes.map((n) => n.name)
 
@@ -130,11 +130,11 @@ describe('stand-in virvi.glb', () => {
       for (const v of s) expect(v, f).toBeCloseTo(f === 'happy' ? 1 : 0, 5)
     })
   })
-  it('stays under 1,500 triangles', () => {
+  it('stays under 4,500 triangles (the plan budgets 2,000–4,000 for Virvi)', () => {
     let tris = 0
     for (const mesh of gltf.meshes)
       for (const p of mesh.primitives) tris += p.indices === undefined ? 0 : gltf.accessors[p.indices].count / 3
     expect(tris).toBeGreaterThan(0)
-    expect(tris).toBeLessThan(1500)
+    expect(tris).toBeLessThan(4500)
   })
 })
