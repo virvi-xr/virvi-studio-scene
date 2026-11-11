@@ -132,6 +132,8 @@ export class StudioClient {
     return this.post<PublicDesign>('/api/studio/designs', { kind, agent: 'codex', ...(name ? { name } : {}) })
   }
   renameDesign(id: string, name: string) { return this.patch<PublicDesign>(`/api/studio/designs/${enc(id)}`, { name: name.trim() }) }
+  /** The owner archives a design: it leaves the open list (and comes back from the website's Archived tab). */
+  archiveDesign(id: string) { return this.patch<PublicDesign>(`/api/studio/designs/${enc(id)}`, { archived: true }) }
   prompt(id: string, body: unknown) { return this.post<any>(`/api/studio/designs/${enc(id)}/prompts`, body) }
   renders(id: string, body: unknown) { return this.post<any>(`/api/studio/designs/${enc(id)}/renders`, body) }
   setRenders(id: string, body: unknown) { return this.post<any>(`/api/studio/designs/${enc(id)}/set-renders`, body) }

@@ -1,5 +1,5 @@
 import type { Member, MyInvite, Role } from '../api/types'
-import { refusalText, type RefusalBody } from './copy'
+import { refusalText, type RefusalBody, type RefusalAction } from './copy'
 import { canPrompt, isViewerRefusal, roleLabel, VIEWER_NOTE, type NearbyPlayer } from './people'
 
 // What each role sees in the scene, and the small rules the People view and Virvi's lines need. Pure: no ECS.
@@ -13,7 +13,7 @@ export function holoControls(role: Role | null): HoloControls {
 }
 
 /** A refusal in a line; a viewer refusal (the role changed mid-session) shows the viewer note. */
-export function actionRefusal(body: RefusalBody & { error?: string }, now: Date): { text: string; action?: 'topup' | 'fix' } {
+export function actionRefusal(body: RefusalBody & { error?: string }, now: Date): { text: string; action?: RefusalAction } {
   return isViewerRefusal(body) ? { text: VIEWER_NOTE } : refusalText(body, now)
 }
 

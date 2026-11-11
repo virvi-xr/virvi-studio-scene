@@ -248,6 +248,19 @@ describe('typed helpers', () => {
     expect(r).toEqual({ ok: false, status: 0, body: { code: 'not_signed_in' } })
     expect(plainCalls).toHaveLength(0)
   })
+  it('archiveDesign PATCHes archived: true to the design', async () => {
+    const { client, plainCalls } = setup()
+    await client.signIn()
+    await client.archiveDesign('d/1')
+    expect(plainCalls[0].init.method).toBe('PATCH')
+    expect(plainCalls[0].url).toBe('https://api.virvi.io/api/studio/designs/d%2F1')
+    expect(JSON.parse(plainCalls[0].init.body!)).toEqual({ archived: true })
+  })
+  it('archiveDesign without a pass is not_signed_in and sends nothing', async () => {
+    const { client, plainCalls } = setup()
+    expect(await client.archiveDesign('d')).toEqual({ ok: false, status: 0, body: { code: 'not_signed_in' } })
+    expect(plainCalls).toHaveLength(0)
+  })
   it('wall coerces limit and offset to safe integers', async () => {
     const { client, plainCalls } = setup()
     await client.wall(NaN, -3)

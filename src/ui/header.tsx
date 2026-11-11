@@ -1,8 +1,10 @@
-// The panel header: the design name (opens the switcher), Rename, People and New design. Rename swaps it for an Input.
-import ReactEcs, { Input, UiEntity } from '@dcl/sdk/react-ecs'
+// The panel header: the design name (opens the switcher), Rename, Archive, People and New design. Rename swaps it for an
+// Input; Archive asks once more before it goes.
+import ReactEcs, { Input, Label, UiEntity } from '@dcl/sdk/react-ecs'
+import { ARCHIVE_ARMED_LABEL, ARCHIVE_LABEL, archiveConfirm, KEEP_LABEL } from '../studio/archive'
 import { CANCEL_LABEL, MAX_NAME, RENAME_LABEL, SAVE_LABEL } from '../studio/rename'
 import { Btn, C } from './kit'
-import { cutWords } from '../studio/chat'
+import { bubbleHeight, cutWords } from '../studio/chat'
 
 const edit = { on: false, draft: '' }
 
@@ -15,6 +17,11 @@ export type HeaderProps = {
   inPeople: boolean
   inInvite: boolean
   canRename: boolean
+  /** The owner, and not while Virvi is working on it. */
+  canArchive: boolean
+  archiveArmed: boolean
+  onArchive(): void
+  onKeep(): void
   canInvite: boolean
   busy: boolean
   onSwitcher(): void
@@ -50,8 +57,14 @@ export function Header(p: HeaderProps) {
       {p.name && (
         <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', alignItems: 'center', margin: { bottom: 6 } }}>
           <Btn label={`${cutWords(p.name, 30)} ▾`} onPress={p.onSwitcher} />
-          {p.canRename && <Btn label={RENAME_LABEL} onPress={() => { edit.on = true; edit.draft = p.name ?? '' }} height={34} fontSize={16} />}
+          {p.canRename && !p.archiveArmed && <Btn label={RENAME_LABEL} onPress={() => { edit.on = true; edit.draft = p.name ?? '' }} height={34} fontSize={16} />}
+          {p.canArchive && <Btn label={p.archiveArmed ? ARCHIVE_ARMED_LABEL : ARCHIVE_LABEL} primary={p.archiveArmed} disabled={p.busy} onPress={p.onArchive} height={34} fontSize={16} />}
+          {p.canArchive && p.archiveArmed && <Btn label={KEEP_LABEL} onPress={p.onKeep} height={34} fontSize={16} />}
         </UiEntity>
+      )}
+      {p.name && p.canArchive && p.archiveArmed && (
+        <Label value={archiveConfirm(p.name)} fontSize={16} color={C.dim} textWrap="wrap" textAlign="top-left"
+          uiTransform={{ width: '100%', height: bubbleHeight(archiveConfirm(p.name), 16, 584), margin: { bottom: 6 } }} />
       )}
       <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', alignItems: 'center' }}>
         {p.hasDetail && p.canInvite && <Btn label={p.inInvite ? 'Back' : 'Invite'} primary={!p.inInvite} onPress={p.onInvite} />}

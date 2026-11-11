@@ -23,8 +23,8 @@ describe('refusalText', () => {
     expect(refusalText({ code: 'payments_unavailable' }, now)).toEqual({ text: 'Payments aren’t available right now.' })
     expect(refusalText({ code: 'rate_unavailable' }, now)).toEqual({ text: 'MANA pricing is unavailable right now. Try again in a minute, or pay by card.' })
   })
-  it('open_design_limit drops the upgrade and has no action', () => {
-    expect(refusalText({ code: 'open_design_limit' }, now)).toEqual({ text: 'Your plan has room for one open design. Archive or finalize the one you have.' })
+  it('open_design_limit drops the upgrade and offers to archive', () => {
+    expect(refusalText({ code: 'open_design_limit' }, now)).toEqual({ text: 'Your plan has room for one open design. Archive or finalize the one you have to start another.', action: 'archive' })
   })
   it('checks_failed names the pieces', () => {
     expect(refusalText({ code: 'checks_failed', categories: ['upper_body', 'hat'] }, now)).toEqual({

@@ -21,7 +21,9 @@ export function untilReset(resetsAt: string, now: Date): string {
 
 export type RefusalBody = { code?: string; resetsAt?: string; categories?: string[]; emote?: string }
 
-export function refusalText(body: RefusalBody, now: Date): { text: string; action?: 'topup' | 'fix' } {
+export type RefusalAction = 'topup' | 'fix' | 'archive'
+
+export function refusalText(body: RefusalBody, now: Date): { text: string; action?: RefusalAction } {
   switch (body.code) {
     case 'allowance':
       return {
@@ -37,8 +39,8 @@ export function refusalText(body: RefusalBody, now: Date): { text: string; actio
     case 'not_seen':
       return { text: 'Play that emote first, then report what you see.' }
     case 'open_design_limit':
-      // The website ends with ", or upgrade."; the scene can't upgrade.
-      return { text: 'Your plan has room for one open design. Archive or finalize the one you have.' }
+      // The website ends with ", or upgrade."; the scene can't upgrade, but it can archive the open one
+      return { text: 'Your plan has room for one open design. Archive or finalize the one you have to start another.', action: 'archive' }
     case 'checks_failed':
       return {
         text: `${joinAnd((body.categories ?? []).map(categoryLabel)) || 'A piece'} failed the checker. Ask the agent to fix it: it doesn’t use a prompt.`,

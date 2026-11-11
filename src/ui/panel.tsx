@@ -10,6 +10,8 @@ import { acceptRefusal, boxState, canPrompt, designLabel, inviteCandidates, peop
 import { actionRefusal, LeaveConfirm, refusalToShow, topUpAllowed } from '../studio/roles'
 import { SpeechHold } from '../studio/speech'
 import { renameError } from '../studio/rename'
+import { archiveCurrentLabel } from '../studio/archive'
+import type { RefusalAction } from '../studio/copy'
 import { pageMessages } from '../studio/state'
 import { Btn, C } from './kit'
 import { Header, resetRename } from './header'
@@ -20,7 +22,7 @@ import { InvitePicker, type InviteRole } from './invite'
 import { Proposal } from './proposal'
 
 export type PanelDeps = {
-  client: Pick<StudioClient, 'prompt' | 'createDesign' | 'renameDesign' | 'me' | 'inviteWallet' | 'acceptInvite' | 'declineInvite' | 'leave'>
+  client: Pick<StudioClient, 'prompt' | 'createDesign' | 'renameDesign' | 'archiveDesign' | 'me' | 'inviteWallet' | 'acceptInvite' | 'declineInvite' | 'leave'>
   loop: Pick<StudioLoop, 'select' | 'refresh' | 'refreshInvites' | 'refreshPeople' | 'answered'>
   webOrigin: string
   openUrl(url: string): void
@@ -39,7 +41,7 @@ const ui = {
   draft: '',
   page: 0,
   sending: false,
-  refusal: null as { text: string; action?: 'topup' | 'fix' } | null,
+  refusal: null as { text: string; action?: RefusalAction } | null,
   picker: false,
   switcher: false,
   people: false,
@@ -48,6 +50,7 @@ const ui = {
   peopleRefusal: null as string | null,
   inviteRefusal: null as string | null,
   leave: new LeaveConfirm(),
+  archive: new LeaveConfirm(), // the same second-click confirm, for Archive
   ticks: { messageId: '', ticked: [] as string[] },
 }
 
@@ -57,7 +60,7 @@ export const openPanel = () => { ui.open = true }
 
 /** `line`: the director's stage line; `held`: a collaboration line, which the stage line can't replace for SPEECH_MS. */
 export function updatePanel(state: LoopState, line: string | null, held: string | null = null) {
-  if (ui.state?.activeDesignId !== state.activeDesignId) { ui.page = 0; ui.refusal = null; resetRename(); ui.people = false; ui.inviting = false; ui.peopleRefusal = null; ui.leave.reset() }
+  if (ui.state?.activeDesignId !== state.activeDesignId) { ui.page = 0; ui.refusal = null; resetRename(); ui.people = false; ui.inviting = false; ui.peopleRefusal = null; ui.leave.reset(); ui.archive.reset() }
   ui.state = state
   const now = Date.now()
   if (held !== null) { ui.line = held; ui.lineHold.hold(now) }
@@ -128,6 +131,20 @@ async function rename(name: string): Promise<boolean> {
   let ok = false
   await act(() => deps.client.renameDesign(id, name), () => { ok = true; deps.loop.refresh({ full: true }) })
   return ok
+}
+
+/** Archive the active design (the owner's): the first press arms the confirm, the second archives. The loop then moves to
+ * the next open design, or to the kind picker when there is none. */
+async function archiveDesign() {
+  const id = ui.state?.activeDesignId
+  if (!id || ui.sending) return
+  if (ui.archive.click(Date.now()) === 'confirm') { ui.refusal = null; return }
+  await act(() => deps.client.archiveDesign(id), () => {
+    ui.switcher = false
+    resetRename()
+    deps.loop.select(null)
+    deps.loop.refresh({ full: true })
+  })
 }
 
 /** Accept or decline an invite; accepting selects its design. */
@@ -217,6 +234,7 @@ function PanelUi() {
 
       {studio && (
         <Header name={name} hasDetail={!!detail} inPeople={inPeople} inInvite={inInvite} canRename={role === 'owner'} canInvite={role === 'owner'} busy={ui.sending || paused}
+          canArchive={role === 'owner' && !working} archiveArmed={ui.archive.armed(Date.now())} onArchive={() => void archiveDesign()} onKeep={() => ui.archive.reset()}
           onSwitcher={() => { ui.switcher = !ui.switcher }} onPeople={togglePeople} onInvite={toggleInviting} onNew={() => { ui.picker = true; ui.switcher = false }} onSave={rename} />
       )}
       {studio && <Invites invites={s?.invites ?? []} busy={ui.sending} refusal={ui.inviteRefusal} onAccept={(i) => void answer(i, true)} onDecline={(i) => void answer(i, false)} />}
@@ -295,6 +313,9 @@ function PanelUi() {
       )}
       {refusalToShow(ui.refusal?.text ?? null, viewer) && <Label value={ui.refusal?.text ?? ''} fontSize={17} color={C.red} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', height: bubbleHeight(ui.refusal?.text ?? '', 17, 584), margin: { top: 6 } }} />}
       {mayPrompt && ui.refusal?.action === 'fix' && <Btn label="Fix it" onPress={() => send({ fixChecks: true })} disabled={ui.sending} />}
+      {ui.refusal?.action === 'archive' && role === 'owner' && !working && !ui.archive.armed(Date.now()) && (
+        <Btn label={archiveCurrentLabel(name)} onPress={() => void archiveDesign()} disabled={ui.sending} />
+      )}
 
       {studio && usage && (
         <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', alignItems: 'center', margin: { top: 8 } }}>
