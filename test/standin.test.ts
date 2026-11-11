@@ -44,7 +44,7 @@ function trs(n: Gltf['nodes'][number]): Mat {
   ]
 }
 
-const BODY = ['idle', 'walk', 'run', 'wave', 'point', 'jump', 'sit', 'float', 'use_tech', 'sleep']
+const BODY = ['idle', 'walk', 'run', 'wave', 'point', 'jump', 'sit', 'float', 'use_tech', 'sleep', 'think', 'sad']
 const FACES = ['happy', 'excited', 'curious', 'wink', 'laughing', 'surprised', 'determined', 'thinking', 'silly', 'proud', 'sad', 'sleepy']
 const BONES = [
   'root', 'hips', 'spine', 'chest', 'neck', 'head', 'ear.L', 'ear.R',
@@ -56,10 +56,10 @@ describe('virvi.glb (the character contract)', () => {
   const gltf = readGlbJson('models/virvi.glb')
   const nodeNames = gltf.nodes.map((n) => n.name)
 
-  it('has all 22 animations', () => {
+  it('has all 24 animations', () => {
     const names = (gltf.animations ?? []).map((a) => a.name)
     const expected = [...BODY, ...FACES.map((f) => `face_${f}`)]
-    expect(expected).toHaveLength(22)
+    expect(expected).toHaveLength(24)
     for (const name of expected) expect(names, name).toContain(name)
   })
   it('has the contract bones', () => {

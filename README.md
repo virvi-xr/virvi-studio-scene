@@ -82,6 +82,17 @@ run in a browser preview.
 Edit `tools/virvi_faces.py` (the 12 expressions) or `tools/virvi.py` (shapes, colours, animations), rebuild as above, run
 `npm test` (it checks the character contract and a 4,500-triangle cap), then `npm run build` and `npm run budget`.
 
+Body clips (`tools/virvi.py`, `body_actions`): idle, walk, run, wave, point, jump, sit, float, use_tech, sleep, think and sad.
+Poses are written in Virvi's body axes (the comment above `body_actions` says which way each sign turns) and sampled once
+per frame, so loops stay seamless. Wave and jump play once and the scene settles into idle; the rest loop. While presenting,
+the scene turns Virvi so the design is 60° to its right, which is the way the point clip points.
+
+To check the motion without exporting, render a contact sheet of every clip (or a few with `--clips`):
+
+    "/Applications/Blender 4.4.app/Contents/MacOS/Blender" -b -P tools/virvi.py -- --no-export --anim /tmp/virvi-anim [--clips wave,point]
+
+It writes 4 frames per clip as `<clip>_<n>.png`, with the face the scene shows during that clip.
+
 ## Spike result
 
 FRAME_FORMAT=png

@@ -2,7 +2,7 @@
 import { PAUSED_NOTE } from './copy'
 import type { StudioView } from './state'
 
-export type Pose = 'idle' | 'walk' | 'run' | 'wave' | 'point' | 'jump' | 'sit' | 'float' | 'use_tech' | 'sleep'
+export type Pose = 'idle' | 'walk' | 'run' | 'wave' | 'point' | 'jump' | 'sit' | 'float' | 'use_tech' | 'sleep' | 'think' | 'sad'
 export type Expression = 'happy' | 'excited' | 'curious' | 'wink' | 'laughing' | 'surprised' | 'determined' | 'thinking' | 'silly' | 'proud' | 'sad' | 'sleepy'
 
 export type Mood = { pose: Pose; face: Expression; line: string | null }
@@ -16,10 +16,10 @@ export function moodFor(view: StudioView, waitedMs: number, justRevealed: boolea
     case 'no_design': return { pose: 'wave', face: 'happy', line: "Hi! I'm Virvi. Tell me what you'd like to make." }
     case 'guest': return { pose: 'wave', face: 'curious', line: 'Hi! Sign in with a wallet and I can design something for you.' }
     case 'not_studio': return { pose: 'idle', face: 'curious', line: 'My studio opens in Genesis City. Come find me there!' }
-    case 'paused': return { pose: 'idle', face: 'curious', line: PAUSED_NOTE }
-    case 'unavailable': return { pose: 'idle', face: 'curious', line: "The studio isn't open right now." }
-    case 'thinking': return { pose: 'idle', face: 'thinking', line: 'Let me think about that…' }
-    case 'needs_input': return { pose: 'idle', face: 'thinking', line: 'I have a question for you. Take a look at the chat.' }
+    case 'paused': return { pose: 'sit', face: 'curious', line: PAUSED_NOTE }
+    case 'unavailable': return { pose: 'sit', face: 'curious', line: "The studio isn't open right now." }
+    case 'thinking': return { pose: 'think', face: 'thinking', line: 'Let me think about that…' }
+    case 'needs_input': return { pose: 'think', face: 'thinking', line: 'I have a question for you. Take a look at the chat.' }
     case 'building': {
       const line = "On it! I'm building your design."
       return waitedMs >= SLEEP_AFTER_MS ? { pose: 'sleep', face: 'sleepy', line } : { pose: 'use_tech', face: 'determined', line }
@@ -28,7 +28,7 @@ export function moodFor(view: StudioView, waitedMs: number, justRevealed: boolea
       const line = 'Ta-da! Come see what I made.'
       return justRevealed ? { pose: 'run', face: 'excited', line } : { pose: 'point', face: 'proud', line }
     }
-    case 'failed': return { pose: 'idle', face: 'sad', line: failedLine(view.retry) }
+    case 'failed': return { pose: 'sad', face: 'sad', line: failedLine(view.retry) }
     case 'finalized': return { pose: 'jump', face: 'laughing', line: "It's yours! Download it on Virvi." }
   }
 }

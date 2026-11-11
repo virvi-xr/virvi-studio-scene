@@ -2,14 +2,24 @@
 import type { Expression, Pose } from '../studio/moods'
 import { PARCEL, type Vec3 } from './positions'
 
-export const BODY_CLIPS: Pose[] = ['idle', 'walk', 'run', 'wave', 'point', 'jump', 'sit', 'float', 'use_tech', 'sleep']
+export const BODY_CLIPS: Pose[] = ['idle', 'walk', 'run', 'wave', 'point', 'jump', 'sit', 'float', 'use_tech', 'sleep', 'think', 'sad']
 export const EXPRESSIONS: Expression[] = [
   'happy', 'excited', 'curious', 'wink', 'laughing', 'surprised', 'determined', 'thinking', 'silly', 'proud', 'sad', 'sleepy',
 ]
 export const FACE_CLIPS = EXPRESSIONS.map((e) => `face_${e}`)
 
-/** Played once; everything else loops. */
-const ONCE: Pose[] = ['wave', 'point', 'jump']
+/** Played once, then Virvi settles into idle; everything else loops. Each one's length (tools/virvi.py, 24 fps). */
+export const ONCE_MS: Partial<Record<Pose, number>> = { wave: 2000, jump: 1500 }
+const ONCE = Object.keys(ONCE_MS) as Pose[]
+
+/** The pose to show: a once-only pose that has already played (`finished`) gives way to idle until something else is wanted. */
+export const shownPose = (wanted: Pose, finished: Pose | null): Pose => (wanted === finished ? 'idle' : wanted)
+
+/** While presenting, the design stands this far (degrees) to Virvi's right, so it faces the visitor and points sideways. */
+export const PRESENT_TURN = 60
+
+/** The Y rotation (degrees) that puts `target` PRESENT_TURN degrees to the right of a +Z-facing model at `from`. */
+export const presentYaw = (from: Vec3, target: Vec3): number => yawTowards(from, target) - PRESENT_TURN
 
 export type AnimState = { clip: string; playing: boolean; loop: boolean; weight: number }
 

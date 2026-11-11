@@ -1,14 +1,14 @@
 import { describe, it, expect } from 'vitest'
-import { animatorStates, BODY_CLIPS, FACE_CLIPS, revealTarget, yawTowards } from '../src/scene/animation'
+import { animatorStates, BODY_CLIPS, FACE_CLIPS, ONCE_MS, PRESENT_TURN, presentYaw, revealTarget, shownPose, yawTowards } from '../src/scene/animation'
 import type { Pose, Expression } from '../src/studio/moods'
 
-const LOOPED: Pose[] = ['idle', 'walk', 'run', 'float', 'use_tech', 'sleep', 'sit']
-const ONCE: Pose[] = ['wave', 'point', 'jump']
+const LOOPED: Pose[] = ['idle', 'walk', 'run', 'point', 'float', 'use_tech', 'sleep', 'sit', 'think', 'sad']
+const ONCE: Pose[] = ['wave', 'jump']
 
 describe('animatorStates', () => {
-  it('lists the 10 body clips and the 12 face_* clips', () => {
+  it('lists the 12 body clips and the 12 face_* clips', () => {
     const s = animatorStates('idle', 'happy')
-    expect(s).toHaveLength(22)
+    expect(s).toHaveLength(24)
     expect(s.map((x) => x.clip)).toEqual([...BODY_CLIPS, ...FACE_CLIPS])
     expect(FACE_CLIPS.every((c) => c.startsWith('face_'))).toBe(true)
   })
@@ -21,13 +21,38 @@ describe('animatorStates', () => {
       expect(s.filter((x) => !x.playing).every((x) => x.weight === 0)).toBe(true)
     }
   })
-  it('loops the idle-like poses and plays wave, point and jump once', () => {
+  it('loops the held poses and plays wave and jump once', () => {
     for (const pose of LOOPED) expect(animatorStates(pose, 'happy').find((x) => x.clip === pose)!.loop).toBe(true)
     for (const pose of ONCE) expect(animatorStates(pose, 'happy').find((x) => x.clip === pose)!.loop).toBe(false)
   })
   it('the face always loops', () => {
     const faces: Expression[] = ['sleepy', 'excited']
     for (const f of faces) expect(animatorStates('wave', f).find((x) => x.clip === `face_${f}`)!.loop).toBe(true)
+  })
+})
+
+describe('once-only poses', () => {
+  it('wave and jump have a length, and nothing else does', () => {
+    expect(Object.keys(ONCE_MS).sort()).toEqual(['jump', 'wave'])
+    expect(ONCE_MS.wave).toBe(2000)
+    expect(ONCE_MS.jump).toBe(1500)
+  })
+  it('a finished wave or jump gives way to idle while it is still wanted', () => {
+    expect(shownPose('wave', 'wave')).toBe('idle')
+    expect(shownPose('jump', 'jump')).toBe('idle')
+  })
+  it('anything not yet finished shows as itself', () => {
+    expect(shownPose('wave', null)).toBe('wave')
+    expect(shownPose('point', 'wave')).toBe('point')
+    expect(shownPose('wave', 'jump')).toBe('wave')
+  })
+})
+
+describe('presentYaw', () => {
+  it('puts the design 60 degrees to the right of where Virvi faces', () => {
+    expect(PRESENT_TURN).toBe(60)
+    expect(presentYaw({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 5 })).toBeCloseTo(-60)
+    expect(presentYaw({ x: 0, y: 0, z: 0 }, { x: 5, y: 0, z: 0 })).toBeCloseTo(30)
   })
 })
 

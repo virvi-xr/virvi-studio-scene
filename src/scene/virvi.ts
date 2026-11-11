@@ -9,7 +9,7 @@ import type { Direction } from '../studio/director'
 import type { Expression, Pose } from '../studio/moods'
 import { SPEECH_MS, SpeechHold } from '../studio/speech'
 import { cut, plateSize } from '../studio/chat'
-import { animatorStates, revealTarget, yawTowards } from './animation'
+import { animatorStates, ONCE_MS, presentYaw, revealTarget, shownPose, yawTowards } from './animation'
 import { HOLOGRAM, VIRVI_SPOT, type Vec3 } from './positions'
 
 const SPEECH_WRAP = 1.8 // metres
@@ -34,6 +34,9 @@ export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
   let moving: 'reveal' | 'home' | null = null
   let atHome = true
   let wanted: { pose: Pose; face: Expression } = { pose, face }
+  // A wave or jump that has played through: Virvi idles instead until something else is wanted
+  let finished: Pose | null = null
+  let onceLeft = 0
 
   Animator.create(entity, { states: animatorStates(pose, face) })
 
@@ -64,11 +67,14 @@ export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
   const hold = new SpeechHold()
 
   const tablet = engine.addEntity()
-  Transform.create(tablet, { parent: entity, position: Vector3.create(0.12, 0.38, 0.14) })
+  // The floating screen of the use_tech pose, at chest height in front (tools/virvi.py HOLO_AT)
+  Transform.create(tablet, { parent: entity, position: Vector3.create(0, 0.265, 0.2) })
   GltfContainer.create(tablet, { src: 'models/virvi-tablet.glb' })
   VisibilityComponent.create(tablet, { visible: false })
 
-  function play(p: Pose, f: Expression) {
+  function play(want: Pose, f: Expression) {
+    if (want !== finished) finished = null
+    const p = shownPose(want, finished)
     if (p === pose && f === face) return
     const restart = p !== pose
     pose = p
@@ -76,6 +82,7 @@ export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
     // One body clip and one face clip; a new body clip starts from its first frame (wave, point and jump play once)
     Animator.getMutable(entity).states = animatorStates(p, f).map((s) => (restart && s.clip === p ? { ...s, shouldReset: true } : s))
     VisibilityComponent.getMutable(tablet).visible = p === 'use_tech'
+    if (restart) onceLeft = ONCE_MS[p] ?? 0
   }
 
   function moveTo(to: Vec3, ms: number, how: 'reveal' | 'home') {
@@ -95,7 +102,8 @@ export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
     const at = Transform.get(entity).position
     if (moving === 'reveal') {
       atHome = false
-      Transform.getMutable(entity).rotation = Quaternion.fromEulerDegrees(0, yawTowards(at, HOLOGRAM.position), 0)
+      // Side-on to the design, so Virvi faces the visitor and points across at it
+      Transform.getMutable(entity).rotation = Quaternion.fromEulerDegrees(0, presentYaw(at, HOLOGRAM.position), 0)
       wanted = { pose: 'point', face: 'proud' }
     } else {
       atHome = true
@@ -113,6 +121,13 @@ export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
       if (speechLeft <= 0) setSpeech('')
     }
     if (moving && tweenSystem.tweenCompleted(entity)) arrived()
+    if (onceLeft > 0) {
+      onceLeft -= dt * 1000
+      if (onceLeft <= 0) {
+        finished = pose
+        play(pose, face)
+      }
+    }
     nearCheck += dt
     if (nearCheck >= 1) {
       nearCheck = 0
