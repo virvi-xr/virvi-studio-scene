@@ -47,13 +47,13 @@ describe('virvi-studio.glb (tools/studio.py)', () => {
   })
   it('has colliders for the walls and furniture', () => {
     const names = gltf.nodes.map((n) => n.name)
-    for (const c of ['wall_west', 'wall_east', 'wall_back', 'front_west', 'front_east', 'reception', 'lounge_table', 'workbench', 'bench'])
+    for (const c of ['wall_west', 'wall_east', 'wall_back', 'front_west', 'front_east', 'door_west', 'door_east', 'reception', 'lounge_table', 'workbench', 'bench'])
       expect(names).toContain(`${c}_collider`)
   })
-  it('leaves the doorway open: no collider between x 6.7 and 9.3 at the front', () => {
+  it('leaves the doorway open between the open door leaves: no collider between x 6.8 and 9.2 at the front', () => {
     for (const n of gltf.nodes.filter((n) => n.name?.endsWith('_collider'))) {
       const b = sceneBox(n.name!)
-      const blocks = b.minX < 9.3 && b.maxX > 6.7 && b.minZ < 1
+      const blocks = b.minX < 9.2 && b.maxX > 6.8 && b.minZ < 2
       expect(blocks, n.name).toBe(false)
     }
   })

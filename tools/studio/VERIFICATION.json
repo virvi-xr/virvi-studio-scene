@@ -1,0 +1,34 @@
+{
+  "Furnished": {
+    "size_bytes": 461408,
+    "sha256": "6331c97df050b1860443dabbeeb524523f37b980da56a20ec8b109166e92d7cf",
+    "triangles": 6204,
+    "dimensions_m": [
+      16.0,
+      16.0,
+      7.1500000953674325
+    ],
+    "bar_endpoints_checked": 80,
+    "door_leaf_count": 2,
+    "doorway_clear_width_tested_m": 2,
+    "doorway_clear_height_tested_m": 2.4,
+    "gallery_panels": 4,
+    "result": "PASS"
+  },
+  "Empty_Gallery": {
+    "size_bytes": 359024,
+    "sha256": "eb4a86695e269ee2799bcde443d71518bc5f61d0c7c3a7d2f608797d5168c2aa",
+    "triangles": 4728,
+    "dimensions_m": [
+      16.0,
+      16.0,
+      7.1500000953674325
+    ],
+    "bar_endpoints_checked": 64,
+    "door_leaf_count": 2,
+    "doorway_clear_width_tested_m": 2,
+    "doorway_clear_height_tested_m": 2.4,
+    "gallery_panels": 4,
+    "result": "PASS"
+  }
+}

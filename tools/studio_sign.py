@@ -2,10 +2,11 @@
 
     python3 tools/studio_sign.py      (needs Pillow)
 
-The wordmark is the website's (vlm-v2 apps/web/public/virvi-logo-dark.svg): lowercase "virvi" in round-capped navy
-strokes with the two cyan dots, under it "DESIGN STUDIO" in Inter SemiBold, letterspaced. Transparent background, the
-same 1024 x 320 frame as the asset pack's sign, so it maps onto the building's sign planes unchanged. The building lights
-the sign with the picture itself, so the navy stays dark on the pale stone and the cyan dots glow.
+The wordmark is the website's (vlm-v2 apps/web/public/virvi-logo-dark.svg and -light.svg): lowercase "virvi" in
+round-capped strokes with the two cyan dots, under it "DESIGN STUDIO" in Inter SemiBold, letterspaced. Two versions in
+one 1024 x 640 picture, each in the asset pack's 1024 x 320 sign frame: the top half navy (for the inside sign, on the
+pale gallery wall), the bottom half white (for the outside sign, on the dark fascia). tools/studio.py points each sign
+at its half. The building lights the sign with the picture itself, so the cyan dots glow.
 """
 import os
 from PIL import Image, ImageDraw, ImageFont
@@ -13,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "tools", "studio", "virvi_sign.png")
 FONT = os.path.join(ROOT, "tools", "studio", "fonts", "Inter-SemiBold.ttf")
-NAVY, CYAN = (7, 19, 35, 255), (8, 221, 235, 255)
+NAVY, WHITE, CYAN = (7, 19, 35, 255), (255, 255, 255, 255), (8, 221, 235, 255)
 W, H, SS = 1024, 320, 4  # drawn at 4x, then scaled down for smooth edges
 
 # The wordmark, in its SVG's 1500 x 550 units: polylines (the r's curve as a cubic) with stroke 102, dots r 51
@@ -47,7 +48,8 @@ def points(path):
     return pts
 
 
-def main():
+def sign(ink):
+    """One version of the sign, in the given colour for the strokes and the text."""
     img = Image.new("RGBA", (W * SS, H * SS), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     # wordmark: 170 px tall (its 550 units), centred, its top 12 px down; everything sits in the top three quarters,
@@ -59,9 +61,9 @@ def main():
     w = STROKE * k
     for path in PATHS:
         pts = [tx(p) for p in points(path)]
-        d.line(pts, fill=NAVY, width=round(w), joint="curve")
+        d.line(pts, fill=ink, width=round(w), joint="curve")
         for p in pts:  # round caps and joins
-            d.ellipse([p[0] - w / 2, p[1] - w / 2, p[0] + w / 2, p[1] + w / 2], fill=NAVY)
+            d.ellipse([p[0] - w / 2, p[1] - w / 2, p[0] + w / 2, p[1] + w / 2], fill=ink)
     for c in DOTS:
         x, y = tx(c)
         r = DOT_R * k
@@ -74,9 +76,16 @@ def main():
     x = (W * SS - total) / 2
     y = 200 * SS
     for ch, cw in zip(text, widths):
-        d.text((x, y), ch, font=font, fill=NAVY)
+        d.text((x, y), ch, font=font, fill=ink)
         x += cw + gap
-    img.resize((W, H), Image.LANCZOS).save(OUT)
+    return img.resize((W, H), Image.LANCZOS)
+
+
+def main():
+    atlas = Image.new("RGBA", (W, H * 2), (0, 0, 0, 0))
+    atlas.paste(sign(NAVY), (0, 0))
+    atlas.paste(sign(WHITE), (0, H))
+    atlas.save(OUT)
     print("wrote", OUT)
 
 

@@ -2,16 +2,19 @@
 
     "/Applications/Blender 4.4.app/Contents/MacOS/Blender" -b -P tools/studio.py [-- --preview DIR]
 
-Reads tools/studio/Virvi_Studio_16x16_Furnished.glb (and the sign, tools/studio/virvi_sign.png) and writes
-models/virvi-studio.glb, ready to place at (8, 0, 8)
-with no rotation (src/scene/positions.ts STUDIO). On the way it:
-  - opens the entrance: the two glass door leaves, the mullion between them and the pull handles go;
+Reads tools/studio/Virvi_Studio_16x16_Furnished.glb (the pack's version 3, with its doors standing open inward; and the
+sign, tools/studio/virvi_sign.png) and writes models/virvi-studio.glb, ready to place at (8, 0, 8) with no rotation
+(src/scene/positions.ts STUDIO). On the way it:
+  - makes the door hardware plain boxes (rails, stiles, hinges, handles, the portal frame) and simplifies the ENTRY
+    lettering: the pack's bevels cost about 2,000 triangles the scene can't spare;
+  - turns the work chairs' backs to the room side, so they face the monitors;
   - lowers it so the floor is the ground (y 0) and nothing goes below it, and pulls it 2 cm in from the parcel edge;
   - turns it round so the entrance faces the spawn (scene -Z) and the gallery wall is at the back (scene +Z);
-  - swaps the pack's sign for the real Virvi branding (tools/studio_sign.py);
+  - swaps the pack's sign for the real Virvi branding (tools/studio_sign.py): white on the dark fascia outside, navy on
+    the gallery wall inside;
   - folds its 18 materials into 4: one palette for every solid colour (with a metal/roughness palette), one glowing
     palette for the LEDs and screens, the glass, and the sign;
-  - adds invisible *_collider boxes for the walls (with the doorway open) and the furniture.
+  - adds invisible *_collider boxes for the walls (the doorway left open), the open door leaves and the furniture.
 In scene coordinates the result is: scene x = 8 + source x, scene z = 8 + source y (source = the asset script's
 Z-up coordinates), heights 0.21 lower. With --preview DIR it renders a few views.
 """
@@ -30,15 +33,20 @@ PREVIEW = ARGS[ARGS.index("--preview") + 1] if "--preview" in ARGS else None
 
 FLOOR = 0.21    # the source floor slab's top
 INSET = 0.9975  # 16 m -> 15.96 m, 2 cm clear of each parcel edge
-DROP = ("13_Entry_door_left", "13_Entry_door_right", "14_Door_mullion_0.00", "15_Door_pull_handle")
+# Detailed little parts that become plain boxes of the same size and placement
+BOXED = ("Door_Left_", "Door_Right_", "Entry_portal_", "Entry_inset_welcome_mat", "Entry_label_plaque")
+KEEP_DETAIL = ("Door_Left_glass", "Door_Right_glass")
+SIMPLIFY = {"ENTRY_sign": 0.35}  # name prefix -> decimate ratio
 
 # Invisible colliders, in source x/y with heights above the floor: (name, centre x, centre y, size x, size y, height)
 COLLIDERS = [
     ("wall_west", -7.75, 0, 0.3, 15.9, 6.6),
     ("wall_east", 7.75, 0, 0.3, 15.9, 6.6),
     ("wall_back", 0, 7.7, 15.9, 0.4, 6.6),
-    ("front_west", -4.66, -7.6, 6.5, 0.45, 6.6),   # doorway between x -1.42 and 1.42
-    ("front_east", 4.66, -7.6, 6.5, 0.45, 6.6),
+    ("front_west", -4.68, -7.6, 6.45, 0.45, 6.6),   # the doorway: between x -1.46 and 1.46
+    ("front_east", 4.68, -7.6, 6.45, 0.45, 6.6),
+    ("door_west", -1.355, -6.75, 0.22, 1.42, 3.2),  # the door leaves, standing open inward along the doorway's sides
+    ("door_east", 1.355, -6.75, 0.22, 1.42, 3.2),
     ("reception", -5.25, -4.25, 3.45, 1.15, 1.03),
     ("lounge_table", 0, 0.15, 2.1, 2.1, 0.6),
     ("pouf_1", -2.1, 1.2, 1.0, 1.0, 0.53),
@@ -65,10 +73,6 @@ def principled(m):
 
 # ----------------------------------------------------------------- clean up the hierarchy and drop the door
 meshes = [o for o in bpy.data.objects if o.type == "MESH"]
-for o in list(meshes):
-    if o.name.startswith(DROP):
-        bpy.data.objects.remove(o, do_unlink=True)
-        meshes.remove(o)
 for o in meshes:
     mw = o.matrix_world.copy()
     o.parent = None
@@ -84,6 +88,32 @@ for o in meshes:
             o.data.transform(Matrix.Translation((2 * (SEAT_X - cx), 0, 0)))
 for o in [o for o in bpy.data.objects if o.type == "EMPTY"]:
     bpy.data.objects.remove(o, do_unlink=True)
+
+
+def box_mesh(name, corners):
+    """A plain box through 8 bounding-box corners (Blender's bound_box order)."""
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(c) for c in corners], [], [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (4, 0, 3, 7)])
+    me.update()
+    for p in me.polygons:
+        p.use_smooth = False
+    return me
+
+
+for o in meshes:
+    if o.name.startswith(BOXED) and not o.name.startswith(KEEP_DETAIL):
+        mats = list(o.data.materials)
+        old = o.data
+        o.data = box_mesh(o.name, [Vector(c) for c in o.bound_box])
+        for m in mats[:1]:
+            o.data.materials.append(m)
+        bpy.data.meshes.remove(old)
+    for prefix, ratio in SIMPLIFY.items():
+        if o.name.startswith(prefix):
+            d = o.modifiers.new("simplify", "DECIMATE")
+            d.ratio = ratio
+            bpy.context.view_layer.objects.active = o
+            bpy.ops.object.modifier_apply(modifier=d.name)
 
 # ----------------------------------------------------------------- sort the materials into four groups
 groups = {}  # material name -> "solid" | "glow" | "glass" | "sign"
@@ -193,6 +223,12 @@ for o in meshes:
             u, v = cell_uv(palettes[g].index(m.name))
             for li in p.loop_indices:
                 uv.data[li].uv = (u, v)
+        elif g == "sign":
+            # virvi_sign.png holds two signs: navy (top half) for inside, white (bottom half) for the dark fascia outside
+            outside = (o.matrix_world @ p.center).y < 0
+            for li in p.loop_indices:
+                u, v = uv.data[li].uv
+                uv.data[li].uv = (u, v * 0.5 if outside else 0.5 + v * 0.5)
         per_poly.append(g)
     me.materials.clear()
     order = ["solid", "glow", "glass", "sign"]
@@ -236,17 +272,7 @@ for p in studio.data.polygons:
     if all(studio.data.vertices[i].co.z == 0.0 for i in p.vertices) and p.normal.z > 0.9 and p.area > 100:
         for i in p.vertices:
             studio.data.vertices[i].co.z = 0.01
-bm = bmesh.new()
-bm.from_mesh(studio.data)
-bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0001)
-bm.to_mesh(studio.data)
-bm.free()
-# drop all-zero-area faces left by the clamp
-bm = bmesh.new()
-bm.from_mesh(studio.data)
-bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=0.0001)
-bm.to_mesh(studio.data)
-bm.free()
+# (no vertex merging here: the pack's flat faces carry their own normals, which a merge would smooth into gradients)
 
 # ----------------------------------------------------------------- colliders
 colliders = []
