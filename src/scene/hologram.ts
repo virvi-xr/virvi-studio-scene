@@ -1,13 +1,14 @@
 // The hologram: one plane showing the server's render frames, spun by arrows or a drag, with world buttons beside it
 // for the views, the pieces and the emote checks. Each visitor's scene draws only their own. Logic lives in
 // studio/views.ts and studio/frames.ts; this only wires.
-import { engine, Entity, InputAction, inputSystem, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, ColliderLayer, pointerEventsSystem, PrimaryPointerInfo, TextShape, Transform } from '@dcl/sdk/ecs'
+import { engine, Entity, InputAction, inputSystem, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, ColliderLayer, PointerEvents, pointerEventsSystem, PrimaryPointerInfo, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import type { StudioClient } from '../api/client'
 import type { DesignDetail } from '../api/types'
 import type { WallEntry } from '../api/types'
 import { actionRefusal, holoControls } from '../studio/roles'
 import { isViewerRefusal } from '../studio/people'
+import { progressLines } from '../studio/chat'
 import { FrameCache, frameIndexAfterDrag, frameSrc, spinFrameCount } from '../studio/frames'
 import type { LoopState } from '../studio/loop'
 import { freshWallEntry, wallLabel, wallTakeoverEnds, type TakeoverAt } from '../studio/wall'
@@ -33,6 +34,7 @@ const MAX_VIEWS = 9
 const MAX_PIECES = 6
 const PREFETCH_SLOTS = 3 // with the plane and the wall's 3, the scene stays near 10 textures
 const RENDERING = 'Rendering…'
+const BUILDING = 'Virvi is building your design…'
 const FAILED = 'That view didn’t render. Pick it again to try again.'
 
 export function createHologram(plane: Entity, deps: HologramDeps) {
@@ -45,7 +47,11 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
 
   const status = engine.addEntity()
   Transform.create(status, { parent: rig, position: Vector3.create(0, -half - 0.12, -0.62) })
-  TextShape.create(status, { text: '', fontSize: 0.9, width: 2, textWrapping: true, textColor: Color4.fromHexString('#7fd6c2') })
+  TextShape.create(status, { text: '', fontSize: 0.5, width: 1.5, height: 0.6, textWrapping: true, textAlign: 1 /* top center */, textColor: Color4.fromHexString('#7fd6c2') })
+  // Shown on the plane itself while a build runs and there's nothing to spin yet
+  const centre = engine.addEntity()
+  Transform.create(centre, { parent: rig, position: Vector3.create(0, 0, -0.01) })
+  TextShape.create(centre, { text: '', fontSize: 0.9, width: 1.4, height: 1.4, textWrapping: true, textColor: Color4.fromHexString('#e8fff9') })
 
   // Tiny planes behind the hologram that load the next frames before they're shown
   const prefetch = Array.from({ length: PREFETCH_SLOTS }, (_, i) => {
@@ -298,7 +304,7 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
       else if (ctl().requests && s.state === 'failed') lines.push(FAILED)
       if (s.state !== 'ready' && s.state !== 'fetch_urls' && !building) next = []
     } else next = []
-    if (building) lines.splice(0, lines.length, ...(state?.detail?.activeJob?.progress ?? []).slice(-3))
+    if (building) lines.splice(0, lines.length, ...progressLines(state?.detail?.activeJob?.progress ?? []))
     if (note) lines.push(note)
 
     const spun = c ? next.slice(0, spinFrameCount(c.key, next.length)) : next
@@ -323,6 +329,19 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     dim = building
     showFrame()
     TextShape.getMutable(status).text = lines.join('\n')
+    const centreText = building && urls.length === 0 ? BUILDING : ''
+    if (TextShape.get(centre).text !== centreText) TextShape.getMutable(centre).text = centreText
+    spinHint(urls.length > 1)
+  }
+
+  // "Drag to spin" only when there are frames to spin
+  let hinted = true
+  function spinHint(on: boolean) {
+    if (on === hinted) return
+    hinted = on
+    const pe = PointerEvents.getMutableOrNull(plane)
+    const info = pe?.pointerEvents[0]?.eventInfo
+    if (info) { info.hoverText = on ? 'Drag to spin' : ''; info.showFeedback = on }
   }
 
   return {

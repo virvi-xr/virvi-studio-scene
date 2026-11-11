@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cut, messageText, promptsLine, outOfPrompts, switcherDesigns, proposalSlots, toggleSlot, promptBody, retryAction, KIND_CHOICES, MAX_PROMPT, showsStudio, promptsBlocked } from '../src/studio/chat'
+import { cut, messageText, bubbleHeight, progressLines, promptsLine, outOfPrompts, switcherDesigns, proposalSlots, toggleSlot, promptBody, retryAction, KIND_CHOICES, MAX_PROMPT, showsStudio, promptsBlocked } from '../src/studio/chat'
 import type { Message, PublicDesign, Usage } from '../src/api/types'
 
 const msg = (role: Message['role'], text: string, proposal: Message['proposal'] = null): Message =>
@@ -15,10 +15,11 @@ describe('cut and messageText', () => {
     expect(cut('short', 600)).toBe('short')
     expect(cut('a'.repeat(600), 600)).toBe('a'.repeat(600))
   })
-  it('agent text goes through plainText; everyone is cut to 600', () => {
+  it('every message goes through plainText, flattened and cut to 280', () => {
     expect(messageText(msg('agent', '**Bold** and `code`'))).toBe('Bold and code')
-    expect(messageText(msg('user', '**kept**'))).toBe('**kept**')
-    expect(messageText(msg('agent', 'x'.repeat(900)))).toHaveLength(600)
+    expect(messageText(msg('user', '# Agent Task: **Build** it'))).toBe('Agent Task: Build it')
+    expect(messageText(msg('agent', 'x'.repeat(900)))).toHaveLength(280)
+    expect(messageText(msg('user', 'line one\n\nline two'))).toBe('line one line two')
   })
 })
 
@@ -93,5 +94,27 @@ describe('studio stages', () => {
     expect(promptsBlocked('paused')).toBe(true)
     for (const st of ['no_design', 'ready', 'finalized', 'needs_input', 'failed'] as const) expect(promptsBlocked(st)).toBe(false)
     for (const st of ['guest', 'signing_in', 'unavailable', 'not_studio'] as const) expect(showsStudio(st)).toBe(false)
+  })
+})
+
+describe('bubbleHeight', () => {
+  it('grows with the wrapped lines of its text', () => {
+    const one = bubbleHeight('short', 17, 560)
+    const many = bubbleHeight('x'.repeat(280), 17, 560)
+    expect(one).toBeGreaterThan(17)
+    expect(many).toBeGreaterThan(one * 3)
+  })
+  it('is never below one line', () => {
+    expect(bubbleHeight('', 17, 560)).toBe(bubbleHeight('a', 17, 560))
+  })
+})
+
+describe('progressLines', () => {
+  it('keeps the last two, cleaned and shortened', () => {
+    const lines = progressLines(['one', '**two**', 'x'.repeat(200)])
+    expect(lines).toEqual(['two', 'x'.repeat(79) + '…'])
+  })
+  it('is empty for no progress', () => {
+    expect(progressLines([])).toEqual([])
   })
 })

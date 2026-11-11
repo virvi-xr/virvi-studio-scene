@@ -3,7 +3,7 @@
 import ReactEcs, { Input, Label, ReactEcsRenderer, UiEntity } from '@dcl/sdk/react-ecs'
 import type { StudioClient } from '../api/client'
 import type { MyInvite, StudioKind } from '../api/types'
-import { MAX_PROMPT, messageText, outOfPrompts, promptBody, promptsBlocked, promptsLine, proposalSlots, retryAction, showsStudio, switcherDesigns, toggleSlot } from '../studio/chat'
+import { MAX_PROMPT, bubbleHeight, messageText, outOfPrompts, promptBody, promptsBlocked, promptsLine, proposalSlots, retryAction, showsStudio, switcherDesigns, toggleSlot } from '../studio/chat'
 import { PAUSED_NOTE } from '../studio/copy'
 import type { LoopState, StudioLoop } from '../studio/loop'
 import { acceptRefusal, boxState, canPrompt, designLabel, nearbyInvitable, peopleRefusal, senderLabel, showSenders, VIEWER_NOTE, type NearbyPlayer } from '../studio/people'
@@ -186,7 +186,7 @@ function PanelUi() {
   const meId = deps.client.me()?.id ?? null
   const working = detail ? boxState(detail, meId) : null
   const showPicker = studio && !paused && !inPeople && (ui.picker || !s?.activeDesignId)
-  const page = detail ? pageMessages(detail.messages, ui.page) : null
+  const page = detail ? pageMessages(detail.messages, ui.page, 3) : null
   const pick = detail && view.stage === 'needs_input' && detail.design.kind === 'wearable' && mayPrompt ? proposalSlots(detail.messages) : null
   if (pick && ui.ticks.messageId !== pick.messageId) ui.ticks = { messageId: pick.messageId, ticked: pick.ticked }
   const retry = view.stage === 'failed' && detail && mayPrompt ? retryAction(view.retry, detail.messages) : null
@@ -219,8 +219,8 @@ function PanelUi() {
         </UiEntity>
       )}
 
-      {paused && <Label value={PAUSED_NOTE} fontSize={17} color={C.dim} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', margin: { bottom: 8 } }} />}
-      {(!studio || ui.lineHold.held(Date.now())) && <Label value={ui.line ?? ''} fontSize={19} color={C.dim} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', margin: { bottom: 8 } }} />}
+      {paused && <Label value={PAUSED_NOTE} fontSize={17} color={C.dim} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', height: bubbleHeight(PAUSED_NOTE, 17, 584), margin: { bottom: 8 } }} />}
+      {(!studio || ui.lineHold.held(Date.now())) && <Label value={ui.line ?? ''} fontSize={19} color={C.dim} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', height: bubbleHeight(ui.line ?? '', 19, 584), margin: { bottom: 8 } }} />}
       {showPicker && <KindPicker busy={ui.sending} onPick={create} onCancel={s?.activeDesignId ? () => { ui.picker = false } : null} />}
 
       {inPeople && detail && (
@@ -234,13 +234,13 @@ function PanelUi() {
       )}
 
       {studio && !showPicker && !inPeople && page && (
-        <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', margin: { bottom: 8 } }}>
+        <UiEntity uiTransform={{ width: '100%', height: 440, flexDirection: 'column', justifyContent: 'flex-end', overflow: 'hidden', margin: { bottom: 8 } }}>
           {page.hasEarlier && <Btn label="Earlier" onPress={() => { ui.page += 1 }} height={32} fontSize={16} />}
           {page.items.length === 0 && <Label value="Tell Virvi what you'd like to make." fontSize={18} color={C.muted} uiTransform={{ margin: { top: 8, bottom: 8 } }} />}
           {page.items.map((m) => (
-            <UiEntity key={m.id} uiTransform={{ width: '100%', flexDirection: 'column', padding: 10, margin: { top: 6 } }} uiBackground={{ color: m.role === 'user' ? C.mine : C.card }}>
-              {detail && showSenders(detail) && senderLabel(m, meId) && <Label value={senderLabel(m, meId) ?? ''} fontSize={14} color={C.accent} />}
-              <Label value={messageText(m)} fontSize={17} color={m.role === 'system' ? C.dim : C.text} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%' }} />
+            <UiEntity key={m.id} uiTransform={{ width: '100%', flexDirection: 'column', flexShrink: 0, padding: 10, margin: { top: 6 } }} uiBackground={{ color: m.role === 'user' ? C.mine : C.card }}>
+              {detail && showSenders(detail) && senderLabel(m, meId) && <Label value={senderLabel(m, meId) ?? ''} fontSize={14} color={C.accent} uiTransform={{ height: 18 }} />}
+              <Label value={messageText(m)} fontSize={17} color={m.role === 'system' ? C.dim : C.text} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', height: bubbleHeight(messageText(m), 17, 560) }} />
             </UiEntity>
           ))}
           {page.hasLater && <Btn label="Later" onPress={() => { ui.page = Math.max(0, ui.page - 1) }} height={32} fontSize={16} />}
@@ -250,7 +250,7 @@ function PanelUi() {
       {pick && <Proposal pick={pick} ticked={ui.ticks.ticked} onToggle={(c) => { ui.ticks.ticked = toggleSlot(ui.ticks.ticked, c) }} />}
       {retry && <Btn label={retry.label} onPress={() => send(retry.body)} disabled={ui.sending} primary />}
 
-      {studio && !showPicker && !inPeople && viewer && <Label value={VIEWER_NOTE} fontSize={17} color={C.dim} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', margin: { top: 8 } }} />}
+      {studio && !showPicker && !inPeople && viewer && <Label value={VIEWER_NOTE} fontSize={17} color={C.dim} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', height: bubbleHeight(VIEWER_NOTE, 17, 584), margin: { top: 8 } }} />}
       {studio && !showPicker && !inPeople && !viewer && (
         <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', alignItems: 'center', margin: { top: 8 } }}>
           <Input
@@ -268,7 +268,7 @@ function PanelUi() {
           <Btn label="Send" primary disabled={!canSend} onPress={() => send(promptBody(ui.draft, pick ? ui.ticks.ticked : null))} />
         </UiEntity>
       )}
-      {refusalToShow(ui.refusal?.text ?? null, viewer) && <Label value={ui.refusal?.text ?? ''} fontSize={17} color={C.red} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', margin: { top: 6 } }} />}
+      {refusalToShow(ui.refusal?.text ?? null, viewer) && <Label value={ui.refusal?.text ?? ''} fontSize={17} color={C.red} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', height: bubbleHeight(ui.refusal?.text ?? '', 17, 584), margin: { top: 6 } }} />}
       {mayPrompt && ui.refusal?.action === 'fix' && <Btn label="Fix it" onPress={() => send({ fixChecks: true })} disabled={ui.sending} />}
 
       {studio && usage && (
