@@ -35,7 +35,8 @@ the scene by `tools/studio.py`:
 
     "/Applications/Blender 4.4.app/Contents/MacOS/Blender" -b -P tools/studio.py [-- --preview <dir>]
 
-It opens the entrance (the glass door leaves go), sets the floor on the ground, turns the doorway towards the spawn, folds the
+It opens the entrance (the glass door leaves go), puts the real Virvi branding on both signs (`tools/studio_sign.py` paints
+`tools/studio/virvi_sign.png` from the website's wordmark, with Inter for "DESIGN STUDIO"), sets the floor on the ground, turns the doorway towards the spawn, folds the
 pack's 18 materials into 4 (two small palette textures, the glass, the sign) and adds invisible `*_collider` boxes for the walls
 and furniture, so you can walk in through the doorway but not through the glass. The scene places it unrotated at (8, 0, 8);
 `src/scene/positions.ts` has where everything else sits in it (Virvi by the entrance, the hologram over the lounge table, the wall

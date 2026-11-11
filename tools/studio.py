@@ -2,11 +2,13 @@
 
     "/Applications/Blender 4.4.app/Contents/MacOS/Blender" -b -P tools/studio.py [-- --preview DIR]
 
-Reads tools/studio/Virvi_Studio_16x16_Furnished.glb and writes models/virvi-studio.glb, ready to place at (8, 0, 8)
+Reads tools/studio/Virvi_Studio_16x16_Furnished.glb (and the sign, tools/studio/virvi_sign.png) and writes
+models/virvi-studio.glb, ready to place at (8, 0, 8)
 with no rotation (src/scene/positions.ts STUDIO). On the way it:
   - opens the entrance: the two glass door leaves, the mullion between them and the pull handles go;
   - lowers it so the floor is the ground (y 0) and nothing goes below it, and pulls it 2 cm in from the parcel edge;
   - turns it round so the entrance faces the spawn (scene -Z) and the gallery wall is at the back (scene +Z);
+  - swaps the pack's sign for the real Virvi branding (tools/studio_sign.py);
   - folds its 18 materials into 4: one palette for every solid colour (with a metal/roughness palette), one glowing
     palette for the LEDs and screens, the glass, and the sign;
   - adds invisible *_collider boxes for the walls (with the doorway open) and the furniture.
@@ -199,10 +201,22 @@ for o in meshes:
     for p, g in zip(me.polygons, per_poly):
         p.material_index = order.index(g)
 
-# the sign's colour and glow are the same picture: one image, not two
-_sign_tex = [n for n in mat_sign.node_tree.nodes if n.type == "TEX_IMAGE"]
-for n in _sign_tex[1:]:
-    n.image = _sign_tex[0].image
+# The sign: the real Virvi branding (tools/studio_sign.py paints tools/studio/virvi_sign.png) instead of the pack's
+# picture. One image lights it too, at full strength: the navy stays dark on the stone, the cyan dots glow.
+SIGN = os.path.join(ROOT, "tools", "studio", "virvi_sign.png")
+sign_img = bpy.data.images.load(SIGN)
+sign_img.pack()
+_nt = mat_sign.node_tree
+for n in [n for n in _nt.nodes if n.type not in ("BSDF_PRINCIPLED", "OUTPUT_MATERIAL")]:
+    _nt.nodes.remove(n)
+_b = principled(mat_sign)
+_tex = _nt.nodes.new("ShaderNodeTexImage")
+_tex.image = sign_img
+_nt.links.new(_tex.outputs["Color"], _b.inputs["Base Color"])
+_nt.links.new(_tex.outputs["Alpha"], _b.inputs["Alpha"])
+_nt.links.new(_tex.outputs["Color"], _b.inputs["Emission Color"])
+_b.inputs["Emission Strength"].default_value = 1.0
+_b.inputs["Roughness"].default_value = 0.6
 mat_glass.name = "studio_glass"  # renamed only now: the remap above looks them up by their source names
 mat_sign.name = "studio_sign"
 
