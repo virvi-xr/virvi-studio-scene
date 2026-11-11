@@ -4,6 +4,18 @@ A standalone Decentraland SDK7 scene (`@dcl/sdk` 7.30.1, one parcel). Each visit
 wearables, emotes and buildings through Virvi's server (virvi.io). Only server-made preview renders reach the scene (a hologram plane whose
 views spin 24–36 frames; the wall's entries spin 12), plus a "Made with Virvi Design Studio" wall of fame. No model files are ever loaded from the server.
 
+## Working together
+
+Several players can work on the same design. Everyone on a design sees it, and each message shows who sent it. In the chat panel's
+People view, the owner can invite a nearby player by wallet, as a collaborator or as a viewer. The invite waits at the top of the
+invitee's panel, where they can accept or decline it. If the invitee has already signed into the studio, the invite reaches them at
+once, and their panel shows it within a minute. Otherwise it waits until they sign in. Collaborators can send prompts and leave a
+design from the panel. Viewers can see the design and download it, but they cannot send prompts, finalize, request renders or
+put it on the wall.
+
+Managing people stays on the website: role changes, removing people, inviting by email, and cancelling or resending invites. The
+People view links there. Notifications also stay on the website, behind the bell.
+
 ## Commands (Node 22: `source ~/.nvm/nvm.sh && nvm use 22`)
 
 - `npm test` runs the unit tests (including the stand-in character contract and the budget check).
