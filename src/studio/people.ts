@@ -110,6 +110,34 @@ export function nearbyInvitable(players: NearbyPlayer[], meWallet: string | null
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
+export type CandidateState = 'invite' | 'member' | 'invited' | 'guest'
+export type InviteCandidate = { player: NearbyPlayer; state: CandidateState }
+
+const CANDIDATE_LABELS: Record<CandidateState, string> = { invite: 'Invite', member: 'On this design', invited: 'Invited', guest: 'Guest' }
+export const candidateLabel = (s: CandidateState): string => CANDIDATE_LABELS[s]
+
+/**
+ * The owner's invite picker: everyone else in the scene, each with what can be done for them. Invitable people
+ * first, then the rest, each group by name. Nobody for a non-owner (people.invites is the owner's view only).
+ * Members are matched by name (the server's members carry no wallet); the server's already_member is the backstop.
+ */
+export function inviteCandidates(players: NearbyPlayer[], meWallet: string | null, people: People | null, now: number): InviteCandidate[] {
+  if (!people?.invites) return []
+  const me = meWallet?.toLowerCase() ?? null
+  const invited = new Set(people.invites.flatMap((i) => (i.wallet && Date.parse(i.expiresAt) > now ? [i.wallet.toLowerCase()] : [])))
+  const memberNames = new Set(people.members.flatMap((m) => (m.displayName?.trim() ? [m.displayName.trim().toLowerCase()] : [])))
+  const state = (p: NearbyPlayer): CandidateState => {
+    if (memberNames.has(p.name.trim().toLowerCase())) return 'member'
+    if (invited.has(p.userId.toLowerCase())) return 'invited'
+    if (p.isGuest) return 'guest'
+    return 'invite'
+  }
+  return players
+    .filter((p) => p.userId.toLowerCase() !== me)
+    .map((p) => ({ player: p, state: state(p) }))
+    .sort((a, b) => (a.state === 'invite' ? 0 : 1) - (b.state === 'invite' ? 0 : 1) || a.player.name.localeCompare(b.player.name))
+}
+
 /** Invites already announced this visit: an id is announced once, even if re-sent or seen again. */
 export class InviteNotices {
   private seen = new Set<string>()

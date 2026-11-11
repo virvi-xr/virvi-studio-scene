@@ -12,10 +12,13 @@ export type HeaderProps = {
   name: string | null
   hasDetail: boolean
   inPeople: boolean
+  inInvite: boolean
   canRename: boolean
+  canInvite: boolean
   busy: boolean
   onSwitcher(): void
   onPeople(): void
+  onInvite(): void
   onNew(): void
   /** Save pressed: the panel validates, sends, and returns true when the rename went through. */
   onSave(name: string): Promise<boolean>
@@ -45,7 +48,8 @@ export function Header(p: HeaderProps) {
     <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', alignItems: 'center', margin: { bottom: 8 } }}>
       {p.name && <Btn label={`${p.name} ▾`} onPress={p.onSwitcher} />}
       {p.name && p.canRename && <Btn label={RENAME_LABEL} onPress={() => { edit.on = true; edit.draft = p.name ?? '' }} height={32} fontSize={16} />}
-      {p.hasDetail && <Btn label={p.inPeople ? 'Back' : 'People'} onPress={p.onPeople} />}
+      {p.hasDetail && p.canInvite && <Btn label={p.inInvite ? 'Back' : 'Invite'} primary={!p.inInvite} onPress={p.onInvite} />}
+      {p.hasDetail && !p.inInvite && <Btn label={p.inPeople ? 'Back' : 'People'} onPress={p.onPeople} />}
       <Btn label="New design" onPress={p.onNew} disabled={p.busy} />
     </UiEntity>
   )

@@ -6,7 +6,7 @@ import type { MyInvite, StudioKind } from '../api/types'
 import { MAX_PROMPT, bubbleHeight, messageText, progressLines, outOfPrompts, promptBody, promptsBlocked, promptsLine, proposalSlots, retryAction, showsStudio, switcherDesigns, toggleSlot } from '../studio/chat'
 import { PAUSED_NOTE } from '../studio/copy'
 import type { LoopState, StudioLoop } from '../studio/loop'
-import { acceptRefusal, boxState, canPrompt, designLabel, nearbyInvitable, peopleRefusal, senderLabel, showSenders, VIEWER_NOTE, type NearbyPlayer } from '../studio/people'
+import { acceptRefusal, boxState, canPrompt, designLabel, inviteCandidates, peopleRefusal, senderLabel, showSenders, VIEWER_NOTE, type NearbyPlayer } from '../studio/people'
 import { actionRefusal, LeaveConfirm, refusalToShow, topUpAllowed } from '../studio/roles'
 import { SpeechHold } from '../studio/speech'
 import { renameError } from '../studio/rename'
@@ -16,6 +16,7 @@ import { Header, resetRename } from './header'
 import { Invites } from './invites'
 import { KindPicker } from './kinds'
 import { PeopleView } from './people'
+import { InvitePicker, type InviteRole } from './invite'
 import { Proposal } from './proposal'
 
 export type PanelDeps = {
@@ -42,6 +43,8 @@ const ui = {
   picker: false,
   switcher: false,
   people: false,
+  inviting: false,
+  inviteRole: 'collaborator' as InviteRole,
   peopleRefusal: null as string | null,
   inviteRefusal: null as string | null,
   leave: new LeaveConfirm(),
@@ -54,7 +57,7 @@ export const openPanel = () => { ui.open = true }
 
 /** `line`: the director's stage line; `held`: a collaboration line, which the stage line can't replace for SPEECH_MS. */
 export function updatePanel(state: LoopState, line: string | null, held: string | null = null) {
-  if (ui.state?.activeDesignId !== state.activeDesignId) { ui.page = 0; ui.refusal = null; resetRename(); ui.people = false; ui.peopleRefusal = null; ui.leave.reset() }
+  if (ui.state?.activeDesignId !== state.activeDesignId) { ui.page = 0; ui.refusal = null; resetRename(); ui.people = false; ui.inviting = false; ui.peopleRefusal = null; ui.leave.reset() }
   ui.state = state
   const now = Date.now()
   if (held !== null) { ui.line = held; ui.lineHold.hold(now) }
@@ -68,7 +71,17 @@ function dropInvite(id: string) {
 }
 
 /** Open or close the People view; opening it re-reads the people (invites, for Nearby). */
+function toggleInviting() {
+  ui.inviting = !ui.inviting
+  ui.people = false
+  ui.switcher = false
+  ui.picker = false
+  ui.peopleRefusal = null
+  if (ui.inviting) deps.loop.refreshPeople()
+}
+
 function togglePeople() {
+  ui.inviting = false
   ui.people = !ui.people
   ui.switcher = false
   ui.picker = false
@@ -183,9 +196,10 @@ function PanelUi() {
   const mayPrompt = canPrompt(role)
   const viewer = !!detail && !mayPrompt
   const inPeople = studio && ui.people && !!detail
+  const inInvite = studio && ui.inviting && !!detail && role === 'owner'
   const meId = deps.client.me()?.id ?? null
   const working = detail ? boxState(detail, meId) : null
-  const showPicker = studio && !paused && !inPeople && (ui.picker || !s?.activeDesignId)
+  const showPicker = studio && !paused && !inPeople && !inInvite && (ui.picker || !s?.activeDesignId)
   const page = detail ? pageMessages(detail.messages, ui.page, 3) : null
   const pick = detail && view.stage === 'needs_input' && detail.design.kind === 'wearable' && mayPrompt ? proposalSlots(detail.messages) : null
   if (pick && ui.ticks.messageId !== pick.messageId) ui.ticks = { messageId: pick.messageId, ticked: pick.ticked }
@@ -202,8 +216,8 @@ function PanelUi() {
       </UiEntity>
 
       {studio && (
-        <Header name={name} hasDetail={!!detail} inPeople={inPeople} canRename={role === 'owner'} busy={ui.sending || paused}
-          onSwitcher={() => { ui.switcher = !ui.switcher }} onPeople={togglePeople} onNew={() => { ui.picker = true; ui.switcher = false }} onSave={rename} />
+        <Header name={name} hasDetail={!!detail} inPeople={inPeople} inInvite={inInvite} canRename={role === 'owner'} canInvite={role === 'owner'} busy={ui.sending || paused}
+          onSwitcher={() => { ui.switcher = !ui.switcher }} onPeople={togglePeople} onInvite={toggleInviting} onNew={() => { ui.picker = true; ui.switcher = false }} onSave={rename} />
       )}
       {studio && <Invites invites={s?.invites ?? []} busy={ui.sending} refusal={ui.inviteRefusal} onAccept={(i) => void answer(i, true)} onDecline={(i) => void answer(i, false)} />}
       {working && <Label value={working} fontSize={17} color={C.accent} uiTransform={{ width: '100%', height: 24, margin: { bottom: 4 } }} />}
@@ -226,17 +240,25 @@ function PanelUi() {
       {(!studio || ui.lineHold.held(Date.now())) && <Label value={ui.line ?? ''} fontSize={19} color={C.dim} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', height: bubbleHeight(ui.line ?? '', 19, 584), margin: { bottom: 8 } }} />}
       {showPicker && <KindPicker busy={ui.sending} onPick={create} onCancel={s?.activeDesignId ? () => { ui.picker = false } : null} />}
 
+      {inInvite && detail && (
+        <InvitePicker
+          candidates={inviteCandidates(deps.players(), deps.meWallet(), s?.people ?? null, Date.now())}
+          role={ui.inviteRole} loading={!s?.people} busy={ui.sending} refusal={ui.peopleRefusal}
+          onRole={(r) => { ui.inviteRole = r }} onInvite={(p) => void invite(p, ui.inviteRole)}
+          onEmail={() => deps.openUrl(`${deps.webOrigin}/studio/${encodeURIComponent(detail.design.id)}`)}
+        />
+      )}
       {inPeople && detail && (
         <PeopleView
           loading={!s?.people} members={detail.members} meId={meId} role={role} isOwner={role === 'owner'} busy={ui.sending}
-          nearby={role === 'owner' ? nearbyInvitable(deps.players(), deps.meWallet(), s?.people ?? null, Date.now()) : []}
+          nearby={[]} onOpenInvite={toggleInviting}
           refusal={ui.peopleRefusal} leaveArmed={ui.leave.armed(Date.now())}
           onInvite={(p, r) => void invite(p, r)} onLeave={() => void leaveDesign()}
           onManage={() => deps.openUrl(`${deps.webOrigin}/studio/${encodeURIComponent(detail.design.id)}`)}
         />
       )}
 
-      {studio && !showPicker && !inPeople && page && (
+      {studio && !showPicker && !inPeople && !inInvite && page && (
         <UiEntity uiTransform={{ width: '100%', height: 440, flexDirection: 'column', justifyContent: 'flex-end', overflow: 'hidden', margin: { bottom: 8 } }}>
           {page.hasEarlier && <Btn label="Earlier" onPress={() => { ui.page += 1 }} height={32} fontSize={16} />}
           {page.items.length === 0 && <Label value="Tell Virvi what you'd like to make." fontSize={18} color={C.muted} uiTransform={{ margin: { top: 8, bottom: 8 } }} />}
@@ -253,8 +275,8 @@ function PanelUi() {
       {pick && <Proposal pick={pick} ticked={ui.ticks.ticked} onToggle={(c) => { ui.ticks.ticked = toggleSlot(ui.ticks.ticked, c) }} />}
       {retry && <Btn label={retry.label} onPress={() => send(retry.body)} disabled={ui.sending} primary />}
 
-      {studio && !showPicker && !inPeople && viewer && <Label value={VIEWER_NOTE} fontSize={17} color={C.dim} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', height: bubbleHeight(VIEWER_NOTE, 17, 584), margin: { top: 8 } }} />}
-      {studio && !showPicker && !inPeople && !viewer && (
+      {studio && !showPicker && !inPeople && !inInvite && viewer && <Label value={VIEWER_NOTE} fontSize={17} color={C.dim} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', height: bubbleHeight(VIEWER_NOTE, 17, 584), margin: { top: 8 } }} />}
+      {studio && !showPicker && !inPeople && !inInvite && !viewer && (
         <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', alignItems: 'center', margin: { top: 8 } }}>
           <Input
             uiTransform={{ width: 470, height: 48, margin: { right: 8 } }}

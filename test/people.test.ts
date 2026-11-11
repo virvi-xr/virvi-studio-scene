@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   roleLabel, senderLabel, boxState, designLabel, inviteLine, VIEWER_NOTE, LEAVE_CONFIRM,
   peopleRefusal, acceptRefusal, isViewerRefusal, canPrompt, canLeave, showSenders,
-  nearbyInvitable, InviteNotices, type NearbyPlayer,
+  nearbyInvitable, inviteCandidates, candidateLabel, InviteNotices, type NearbyPlayer,
 } from '../src/studio/people'
 import type { DesignDetail, MyInvite, People, PublicDesign } from '../src/api/types'
 
@@ -149,6 +149,28 @@ describe('nearbyInvitable', () => {
     const inv = (wallet: string, expiresAt: string) => ({ id: wallet, email: null, wallet, role: 'viewer' as const, expiresAt })
     const people = owner({ invites: [inv(W2, EARLIER), inv(W3, new Date(NOW).toISOString()), inv(W4, LATER)] })
     expect(names(nearbyInvitable([player(W2, 'Gone'), player(W3, 'Now'), player(W4, 'Open')], W1, people, NOW))).toEqual(['Gone', 'Now'])
+  })
+})
+
+describe('inviteCandidates', () => {
+  const NOW = Date.parse('2026-11-10T12:00:00Z')
+  const LATER = '2026-11-17T12:00:00Z'
+  const people: People = {
+    members: [{ userId: 'u9', displayName: 'Mia', role: 'collaborator', joinedAt: '' }],
+    invites: [{ id: 'i', email: null, wallet: W3, role: 'viewer', expiresAt: LATER }],
+  }
+  it('lists everyone else in the scene with what can be done for them, invitable first, then by name', () => {
+    const out = inviteCandidates([player(W4, 'Zed'), player(W2, 'Gus', true), player(W1, 'Me'), player(W3, 'Ivy'), player('0x5', 'mia'), player('0x6', 'Amy')], W1, people, NOW)
+    expect(out.map((c) => [c.player.name, c.state])).toEqual([
+      ['Amy', 'invite'], ['Zed', 'invite'], ['Gus', 'guest'], ['Ivy', 'invited'], ['mia', 'member'],
+    ])
+  })
+  it('lists nobody for a non-owner (no invites list) and nobody when the scene is empty', () => {
+    expect(inviteCandidates([player(W2, 'A')], W1, { members: [] }, NOW)).toEqual([])
+    expect(inviteCandidates([], W1, people, NOW)).toEqual([])
+  })
+  it('stateLabel names each state', () => {
+    expect(['invite', 'member', 'invited', 'guest'].map((s) => candidateLabel(s as any))).toEqual(['Invite', 'On this design', 'Invited', 'Guest'])
   })
 })
 
