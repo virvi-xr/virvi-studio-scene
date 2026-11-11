@@ -51,7 +51,7 @@ export async function main() {
     console.error('Virvi Design Studio: no scene information, using the defaults')
   }
 
-  const client = new StudioClient(config.apiUrl, { signed, plain, now: () => Date.now(), displayName: () => getPlayer()?.name ?? '' })
+  const client = new StudioClient(config.apiUrl, { signed, plain, now: () => Date.now(), displayName: () => getPlayer()?.name ?? '', webOrigin: config.webOrigin })
   const director = new Director()
   const virvi = createVirvi(layout.virvi, openPanel)
   let loop: StudioLoop | null = null

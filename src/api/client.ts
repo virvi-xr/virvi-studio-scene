@@ -17,6 +17,8 @@ export interface StudioClientDeps {
   plain: Fetcher
   now: () => number
   displayName: () => string
+  /** The website, when set explicitly (scene.json virvi.webOrigin); otherwise derived from the API URL. */
+  webOrigin?: string
 }
 
 const RENEW_AFTER_MS = 10 * 60_000
@@ -120,7 +122,7 @@ export class StudioClient {
   async checkoutUrl(next: string): Promise<string | null> {
     const r = await this.post<{ code?: string }>('/api/auth/handoff', {})
     if (!r.ok || typeof r.body.code !== 'string' || !r.body.code) return null
-    return handoffUrlFor(this.apiUrl, r.body.code, next)
+    return handoffUrlFor(this.apiUrl, r.body.code, next, this.deps.webOrigin)
   }
 
   usage() { return this.get<Usage>('/api/studio/usage') }

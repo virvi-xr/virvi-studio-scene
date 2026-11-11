@@ -193,6 +193,13 @@ describe('checkoutUrl', () => {
     expect(plainCalls[0].init.body).toBe('{}')
     expect(url).toBe('https://virvi.io/auth/handoff/#code=abc%201&next=%2Fstudio%2Fcheckout%2F%3Fdesign%3Dabc%26categories%3Dhat%2Cmask')
   })
+  it('uses an explicit web origin when one is configured', async () => {
+    const signed = async () => res(200, { accessToken: 't', verified: true, studio: true, user: { id: 'u', displayName: 'Z' } })
+    const plain = async () => res(200, { code: 'c' })
+    const client = new StudioClient('http://localhost:3010', { signed, plain, now: () => 0, displayName: () => 'Z', webOrigin: 'http://localhost:3002' })
+    await client.signIn()
+    expect(await client.checkoutUrl('/n')).toBe('http://localhost:3002/auth/handoff/#code=c&next=%2Fn')
+  })
   it('null when the hand-off fails or has no code', async () => {
     const a = setup({ plain: () => res(500, {}) })
     await a.client.signIn()

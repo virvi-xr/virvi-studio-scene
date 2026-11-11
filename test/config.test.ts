@@ -18,6 +18,14 @@ describe('readConfig', () => {
     expect(readConfig({ metadata: JSON.stringify({ virvi: { apiUrl: 'https://virvi.io/' } }) })).toEqual(DEFAULTS)
     expect(readConfig({ metadata: JSON.stringify({ virvi: { apiUrl: 'http://localhost:3001//' } }) }).apiUrl).toBe('http://localhost:3001')
   })
+  it('takes an explicit virvi.webOrigin over the derived one (local development)', () => {
+    const meta = JSON.stringify({ virvi: { apiUrl: 'http://localhost:3010', webOrigin: 'http://localhost:3002/' } })
+    expect(readConfig({ metadata: meta })).toEqual({ apiUrl: 'http://localhost:3010', webOrigin: 'http://localhost:3002' })
+  })
+  it('ignores a webOrigin that is not http(s)', () => {
+    const meta = JSON.stringify({ virvi: { apiUrl: 'https://virvi.io', webOrigin: 'javascript:alert(1)' } })
+    expect(readConfig({ metadata: meta }).webOrigin).toBe('https://virvi.io')
+  })
   it('falls back to defaults on malformed JSON', () => {
     expect(readConfig({ metadata: '{nope' })).toEqual(DEFAULTS)
   })
