@@ -8,6 +8,7 @@ import { PAUSED_NOTE } from '../studio/copy'
 import type { LoopState, StudioLoop } from '../studio/loop'
 import { acceptRefusal, boxState, canPrompt, designLabel, nearbyInvitable, peopleRefusal, senderLabel, showSenders, VIEWER_NOTE, type NearbyPlayer } from '../studio/people'
 import { actionRefusal, LeaveConfirm, refusalToShow, topUpAllowed } from '../studio/roles'
+import { SpeechHold } from '../studio/speech'
 import { pageMessages } from '../studio/state'
 import { Btn, C } from './kit'
 import { Invites } from './invites'
@@ -17,7 +18,7 @@ import { Proposal } from './proposal'
 
 export type PanelDeps = {
   client: Pick<StudioClient, 'prompt' | 'createDesign' | 'me' | 'inviteWallet' | 'acceptInvite' | 'declineInvite' | 'leave'>
-  loop: Pick<StudioLoop, 'select' | 'refresh' | 'refreshInvites' | 'refreshPeople'>
+  loop: Pick<StudioLoop, 'select' | 'refresh' | 'refreshInvites' | 'refreshPeople' | 'answered'>
   webOrigin: string
   openUrl(url: string): void
   /** Players in the scene and the local player's wallet (scene/players.ts). */
@@ -31,6 +32,7 @@ const ui = {
   open: false,
   state: null as LoopState | null,
   line: null as string | null, // Virvi's current line, for stages with nothing else to show
+  lineHold: new SpeechHold(), // a collaboration line (lost access) shows in any stage while held
   draft: '',
   page: 0,
   sending: false,
@@ -48,10 +50,29 @@ let deps: PanelDeps
 
 export const openPanel = () => { ui.open = true }
 
-export function updatePanel(state: LoopState, line: string | null) {
+/** `line`: the director's stage line; `held`: a collaboration line, which the stage line can't replace for SPEECH_MS. */
+export function updatePanel(state: LoopState, line: string | null, held: string | null = null) {
   if (ui.state?.activeDesignId !== state.activeDesignId) { ui.page = 0; ui.refusal = null; ui.people = false; ui.peopleRefusal = null; ui.leave.reset() }
   ui.state = state
-  if (line !== null) ui.line = line
+  const now = Date.now()
+  if (held !== null) { ui.line = held; ui.lineHold.hold(now) }
+  else if (ui.lineHold.stage(line, now) !== null) ui.line = line
+}
+
+/** Drop an answered invite from the list shown and the loop's, before the next invites read lands. */
+function dropInvite(id: string) {
+  deps.loop.answered(id)
+  if (ui.state) ui.state = { ...ui.state, invites: ui.state.invites.filter((x) => x.id !== id) }
+}
+
+/** Open or close the People view; opening it re-reads the people (invites, for Nearby). */
+function togglePeople() {
+  ui.people = !ui.people
+  ui.switcher = false
+  ui.picker = false
+  ui.peopleRefusal = null
+  ui.leave.reset()
+  if (ui.people) deps.loop.refreshPeople()
 }
 
 async function act(fn: () => Promise<{ ok: boolean; body: any }>, onOk: (body: any) => void) {
@@ -91,7 +112,10 @@ async function answer(i: MyInvite, accept: boolean) {
   try {
     const r = accept ? await deps.client.acceptInvite(i.id) : await deps.client.declineInvite(i.id)
     if (!r.ok) ui.inviteRefusal = accept ? acceptRefusal(r.body ?? {}) : peopleRefusal(r.body ?? {})
-    else if (accept && typeof (r.body as any)?.designId === 'string') { deps.loop.select((r.body as any).designId); deps.loop.refresh({ full: true }) }
+    else {
+      dropInvite(i.id)
+      if (accept && typeof (r.body as any)?.designId === 'string') { deps.loop.select((r.body as any).designId); deps.loop.refresh({ full: true }) }
+    }
     deps.loop.refreshInvites()
   } catch {
     ui.inviteRefusal = peopleRefusal({})
@@ -167,7 +191,7 @@ function PanelUi() {
       {studio && (
         <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', alignItems: 'center', margin: { bottom: 8 } }}>
           {name && <Btn label={name} onPress={() => { ui.switcher = !ui.switcher }} />}
-          {detail && <Btn label={inPeople ? 'Back' : 'People'} onPress={() => { ui.people = !ui.people; ui.switcher = false; ui.picker = false; ui.peopleRefusal = null; ui.leave.reset() }} />}
+          {detail && <Btn label={inPeople ? 'Back' : 'People'} onPress={togglePeople} />}
           <Btn label="New design" onPress={() => { ui.picker = true; ui.switcher = false }} disabled={ui.sending || paused} />
         </UiEntity>
       )}
@@ -186,13 +210,13 @@ function PanelUi() {
       )}
 
       {paused && <Label value={PAUSED_NOTE} fontSize={17} color={C.dim} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', margin: { bottom: 8 } }} />}
-      {!studio && <Label value={ui.line ?? ''} fontSize={19} color={C.dim} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', margin: { bottom: 8 } }} />}
+      {(!studio || ui.lineHold.held(Date.now())) && <Label value={ui.line ?? ''} fontSize={19} color={C.dim} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', margin: { bottom: 8 } }} />}
       {showPicker && <KindPicker busy={ui.sending} onPick={create} onCancel={s?.activeDesignId ? () => { ui.picker = false } : null} />}
 
       {inPeople && detail && (
         <PeopleView
-          loading={!s?.people} members={s?.people?.members ?? detail.members} meId={meId} role={role} isOwner={role === 'owner'} busy={ui.sending}
-          nearby={role === 'owner' ? nearbyInvitable(deps.players(), deps.meWallet(), s?.people ?? null) : []}
+          loading={!s?.people} members={detail.members} meId={meId} role={role} isOwner={role === 'owner'} busy={ui.sending}
+          nearby={role === 'owner' ? nearbyInvitable(deps.players(), deps.meWallet(), s?.people ?? null, Date.now()) : []}
           refusal={ui.peopleRefusal} leaveArmed={ui.leave.armed(Date.now())}
           onInvite={(p, r) => void invite(p, r)} onLeave={() => void leaveDesign()}
           onManage={() => deps.openUrl(`${deps.webOrigin}/studio/${encodeURIComponent(detail.design.id)}`)}

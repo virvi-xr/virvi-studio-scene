@@ -94,13 +94,17 @@ Build with `npm run build` first.
 Needs two players (A the owner, B a second signed-in wallet) in the parcel. No browser: use the Decentraland client.
 
 - [ ] A opens People: A sees "Owner", and B in Nearby with "Invite" and "Invite as viewer". With nobody else around it says "Nobody else is here right now."
-- [ ] A guest in the parcel, A's own avatar, a member and a wallet with an open invite never appear in Nearby.
+- [ ] A guest in the parcel, A's own avatar, a member and a wallet with an open invite never appear in Nearby. A wallet whose invite has expired shows again.
+- [ ] B is already in the parcel when A arrives (or A reloads the scene): B is in Nearby without having to walk out and back in.
 - [ ] A taps "Invite": within a minute B's panel lists "A invited you as a collaborator" and Virvi says "A invited you to <design>." once (not again on later polls).
-- [ ] B taps Accept: the design is selected, the invite disappears. B taps Decline on another invite: it disappears.
+- [ ] An invite whose inviter has no display name reads "You’re invited as a collaborator", and Virvi says "Someone invited you to <design>."
+- [ ] B taps Accept: the design is selected and the invite disappears at once (not a minute later). B taps Decline on another invite: it disappears. Accepting an invite A cancelled meanwhile says "This invite has already been used."
+- [ ] B accepts an invite on the website while in the scene: within a minute the invite leaves the panel and the design is in B's switcher.
+- [ ] With People open on B, A adds or removes someone on the website: B's member list follows within a poll. Closing and reopening People re-reads A's Nearby invites.
 - [ ] Both prompt: each message shows its sender name above it ("You" for your own), and the other's running prompt shows "Working on <name>’s prompt".
 - [ ] The switcher labels B's shared design "<A>’s design · Collaborator".
 - [ ] A invites B as a viewer (or changes B's role on the website): B sees the viewer note in place of the message box, no Finalize, no render requests, no clipping buttons, no Top up and no wall toggle; Download still works. A role change mid-session shows the note, not "Something went wrong".
 - [ ] A collaborator (not viewer) sees no wall toggle; the owner does.
 - [ ] A never sees Leave. B taps "Leave this design": the confirm text and "Leave" show, and reset after 6 s; tapping "Leave" leaves and B lands on another design.
 - [ ] "Manage people on Virvi" opens the design's page on the website.
-- [ ] A removes B on the website while B is in the scene: B lands on another design within a poll and Virvi says "You’re no longer on that design."
+- [ ] A removes B on the website while B is in the scene: B lands on another design within a poll and Virvi says "You’re no longer on that design." with no "Hi! I'm Virvi" before it; the line stays up for about 6 s (the next stage line doesn't replace it) and also shows in the panel. With no design left, B sees the line and then the new-design picker.

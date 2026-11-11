@@ -46,7 +46,12 @@ describe('copy', () => {
   it('inviteLine', () => {
     const i = (inviterName: string | null, role: MyInvite['role']) => ({ inviterName, role }) as MyInvite
     expect(inviteLine(i('Sam', 'viewer'))).toBe('Sam invited you as a viewer')
-    expect(inviteLine(i(null, 'collaborator'))).toBe('Someone invited you as a collaborator')
+    expect(inviteLine(i(null, 'collaborator'))).toBe('You’re invited as a collaborator')
+  })
+  it('inviteLine: a blank or padded inviter name, as the website', () => {
+    const i = (inviterName: string | null, role: MyInvite['role']) => ({ inviterName, role }) as MyInvite
+    expect(inviteLine(i('   ', 'viewer'))).toBe('You’re invited as a viewer')
+    expect(inviteLine(i('  Sam ', 'viewer'))).toBe('Sam invited you as a viewer')
   })
   it('peopleRefusal (wallet variants)', () => {
     const r = (code: string) => peopleRefusal({ code })
@@ -70,6 +75,7 @@ describe('copy', () => {
     expect(acceptRefusal({ code: 'members_full' })).toBe('This design is full. Ask the owner to make room.')
     expect(acceptRefusal({ code: 'expired' })).toBe('This invite has expired. Ask the owner to send a new one.')
     expect(acceptRefusal({ code: 'used' })).toBe('This invite has already been used.')
+    expect(acceptRefusal({ error: 'invite_not_found' })).toBe('This invite has already been used.')
     expect(acceptRefusal({ code: 'zzz' })).toBe('Something went wrong. Try again.')
   })
 })
@@ -114,26 +120,35 @@ describe('boxState', () => {
 })
 
 describe('nearbyInvitable', () => {
+  const NOW = Date.parse('2026-11-10T12:00:00Z')
+  const LATER = '2026-11-17T12:00:00Z'
+  const EARLIER = '2026-11-09T12:00:00Z'
   const owner = (over: Partial<People> = {}): People => ({ members: [], invites: [], ...over })
   const names = (l: NearbyPlayer[]) => l.map((p) => p.name)
   it('returns nothing unless the visitor is the owner', () => {
-    expect(nearbyInvitable([player(W2, 'A')], W1, null)).toEqual([])
-    expect(nearbyInvitable([player(W2, 'A')], W1, { members: [] })).toEqual([])
+    expect(nearbyInvitable([player(W2, 'A')], W1, null, NOW)).toEqual([])
+    expect(nearbyInvitable([player(W2, 'A')], W1, { members: [] }, NOW)).toEqual([])
   })
   it('drops guests, self, invited wallets and members, case-insensitively; sorts by name', () => {
     const people = owner({
       members: [{ userId: 'u9', displayName: 'MEMBER', role: 'collaborator', joinedAt: '' }],
-      invites: [{ id: 'i', email: null, wallet: W3.toUpperCase().replace('0X', '0x'), role: 'viewer', expiresAt: '' }],
+      invites: [{ id: 'i', email: null, wallet: W3.toUpperCase().replace('0X', '0x'), role: 'viewer', expiresAt: LATER }],
     })
     const out = nearbyInvitable(
       [player(W4, 'Zed'), player(W2, 'guest', true), player(W1.toLowerCase(), 'Me'), player(W3, 'Invited'), player('0x5', 'member'), player('0x6', 'Amy')],
       W1,
       people,
+      NOW,
     )
     expect(names(out)).toEqual(['Amy', 'Zed'])
   })
   it('works without a meWallet', () => {
-    expect(names(nearbyInvitable([player(W2, 'B'), player(W4, 'A')], null, owner()))).toEqual(['A', 'B'])
+    expect(names(nearbyInvitable([player(W2, 'B'), player(W4, 'A')], null, owner(), NOW))).toEqual(['A', 'B'])
+  })
+  it('an expired invite does not hold a player back: they can be invited again', () => {
+    const inv = (wallet: string, expiresAt: string) => ({ id: wallet, email: null, wallet, role: 'viewer' as const, expiresAt })
+    const people = owner({ invites: [inv(W2, EARLIER), inv(W3, new Date(NOW).toISOString()), inv(W4, LATER)] })
+    expect(names(nearbyInvitable([player(W2, 'Gone'), player(W3, 'Now'), player(W4, 'Open')], W1, people, NOW))).toEqual(['Gone', 'Now'])
   })
 })
 

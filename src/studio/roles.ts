@@ -17,7 +17,7 @@ export function actionRefusal(body: RefusalBody & { error?: string }, now: Date)
   return isViewerRefusal(body) ? { text: VIEWER_NOTE } : refusalText(body, now)
 }
 
-export const inviteSay = (i: Pick<MyInvite, 'inviterName' | 'designName'>): string => `${i.inviterName ?? 'Someone'} invited you to ${i.designName}.`
+export const inviteSay = (i: Pick<MyInvite, 'inviterName' | 'designName'>): string => `${i.inviterName?.trim() || 'Someone'} invited you to ${i.designName}.`
 export const LOST_LINE = 'You’re no longer on that design.'
 
 /** One Virvi line for an update: the lost line first, then the new invites (the first, and a count of the rest). */

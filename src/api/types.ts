@@ -47,7 +47,7 @@ export type PublicDesign = {
   finalizedAt: string | null
   createdAt: string
   role: Role
-  ownerName: string | null
+  ownerName?: string | null
 }
 
 export type Checker = { pass: boolean; failures: number; warnings: number; triangles?: { count: number; limit: number } | null } | null

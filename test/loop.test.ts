@@ -7,7 +7,7 @@ const ok = <T,>(body: T): ApiResult<T> => ({ ok: true, status: 200, body })
 const design = (id: string, createdAt: string, archivedAt: string | null = null): PublicDesign =>
   ({ id, name: id, kind: 'wearable', agent: 'codex', status: 'idle', archivedAt, lastJobAt: null, finalizedAt: null, createdAt })
 const detailOf = (id: string, over: Partial<DesignDetail> = {}): DesignDetail => ({
-  design: design(id, ''), wall: {} as any, pieces: [], messages: [], activeJob: null,
+  design: design(id, ''), wall: {} as any, pieces: [], messages: [], activeJob: null, role: 'owner', members: [],
   set: { revisions: '', views: {}, checks: [], freeFixesLeft: {} }, lastPrompt: null, ...over,
 })
 
@@ -427,7 +427,7 @@ describe('invites, people and losing access', () => {
     expect(loop.state().people?.members[0].userId).toBe('u-old')
   })
 
-  it('a 404 on the active design: clears detail and people, selects the newest listed design, lost for one publish only', async () => {
+  it('a 404 on the active design: lost is published once, together with the newest listed design’s detail and people', async () => {
     const c = fake()
     const { frame, loop, clock, updates } = setup(c)
     await frame()
@@ -437,14 +437,18 @@ describe('invites, people and losing access', () => {
     c.calls.length = 0
     const n = updates.length
     await frame(clock.t + 30_000)
+    // No in-between publish with no detail (that would greet as if there were no design)
+    expect(updates.slice(n)).toEqual([])
+    expect(loop.state().activeDesignId).toBe('only')
+    await frame()
     const dropped = updates.slice(n)
     expect(dropped).toHaveLength(1)
-    expect(dropped[0]).toMatchObject({ lost: true, detail: null, people: null, activeDesignId: 'only' })
+    expect(dropped[0]).toMatchObject({ lost: true, activeDesignId: 'only' })
+    expect(dropped[0].detail?.design.id).toBe('only')
+    expect(dropped[0].people?.members[0].userId).toBe('u-only')
     expect(loop.state().lost).toBe(false)
-    await frame()
+    await frame(clock.t + 30_000)
     expect(updates.filter((u) => u.lost)).toHaveLength(1)
-    expect(loop.state().detail?.design.id).toBe('only')
-    expect(loop.state().people?.members[0].userId).toBe('u-only')
   })
 
   it('a 404 with no design left selects none', async () => {
@@ -468,13 +472,15 @@ describe('invites, people and losing access', () => {
     expect(loop.state().activeDesignId).toBe('old') // newest listed that is not lost
     await frame() // 'old' 404s too -> none left
     expect(loop.state().activeDesignId).toBeNull()
-    expect(updates.filter((u) => u.lost)).toHaveLength(2) // once per id
+    // Both losses are carried to the one publish that has no design left
+    expect(updates.filter((u) => u.lost)).toHaveLength(1)
+    expect(updates.filter((u) => u.lost)[0]).toMatchObject({ activeDesignId: null, detail: null })
     c.calls.length = 0
     await frame() // same instant: waits the usual delay
     expect(c.calls).toEqual([])
     await frame(clock.t + 30_000)
     expect(c.calls.filter((x) => x.startsWith('design:'))).toEqual([]) // lost ids stay out
-    expect(updates.filter((u) => u.lost)).toHaveLength(2)
+    expect(updates.filter((u) => u.lost)).toHaveLength(1)
   })
 
   it('people never show another design on a full read that changes the active design', async () => {
@@ -488,6 +494,56 @@ describe('invites, people and losing access', () => {
     await frame(clock.t)
     expect(loop.state().activeDesignId).toBe('other')
     expect(loop.state().people).toBeNull()
+  })
+
+  it('people: re-read on a plain poll when the design’s member ids change, not when they stay the same', async () => {
+    const c = fake()
+    const m = (id: string) => ({ userId: id, displayName: id, role: 'collaborator', joinedAt: '' }) as any
+    let members = [m('u1')]
+    c.detail = (id: string) => detailOf(id, { members })
+    const { frame, clock } = setup(c)
+    await frame()
+    c.social.length = 0
+    members = [m('u1')] // a new array, same ids
+    await frame(clock.t + 30_000)
+    expect(c.social.filter((x) => x.startsWith('people'))).toEqual([])
+    members = [m('u1'), m('u2')] // someone joined on the website
+    await frame(clock.t + 30_000)
+    expect(c.social.filter((x) => x.startsWith('people'))).toEqual(['people:new'])
+    members = [m('u2')] // someone left
+    await frame(clock.t + 30_000)
+    expect(c.social.filter((x) => x.startsWith('people'))).toEqual(['people:new', 'people:new'])
+  })
+
+  it('an invite that leaves the list without an in-world answer (accepted on the website) triggers a full re-read', async () => {
+    const c = fake()
+    c.inviteList = [{ id: 'i1' } as any, { id: 'i2' } as any]
+    const { frame, loop, clock } = setup(c)
+    await frame()
+    c.calls.length = 0
+    c.inviteList = [{ id: 'i2' } as any]
+    loop.refreshInvites()
+    await frame(clock.t)
+    expect(c.calls).toContain('designs')
+    expect(c.calls).toContain('usage')
+  })
+
+  it('answered(): the invite leaves the list at once, and its leaving the server list is no full re-read', async () => {
+    const c = fake()
+    c.inviteList = [{ id: 'i1' } as any, { id: 'i2' } as any]
+    const { frame, loop, clock } = setup(c)
+    await frame()
+    loop.answered('i1')
+    expect(loop.state().invites.map((i) => i.id)).toEqual(['i2'])
+    // A read that was already on its way still lists it: it stays out
+    loop.refreshInvites()
+    await frame(clock.t)
+    expect(loop.state().invites.map((i) => i.id)).toEqual(['i2'])
+    c.calls.length = 0
+    c.inviteList = [{ id: 'i2' } as any]
+    loop.refreshInvites()
+    await frame(clock.t)
+    expect(c.calls).not.toContain('designs')
   })
 
   it('refreshInvites() during an in-flight invites fetch is not overwritten', async () => {

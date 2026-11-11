@@ -11,7 +11,7 @@ import { StudioClient, type Fetcher } from './api/client'
 import { buildLayout } from './scene/layout'
 import { trackPlayers, playersHere, meWallet } from './scene/players'
 import { InviteNotices } from './studio/people'
-import { updateLines } from './studio/roles'
+import { LOST_LINE, updateLines } from './studio/roles'
 import { createVirvi } from './scene/virvi'
 import { createWall } from './scene/wall'
 import { createHologram } from './scene/hologram'
@@ -64,12 +64,13 @@ export async function main() {
   const notices = new InviteNotices()
   loop = startStudioLoop(client, (state) => {
     const d = director.update(state, Date.now())
-    virvi.apply(d)
+    // A collaboration line (lost access, new invites) replaces this update's stage line and holds the speech
+    const line = updateLines(state.lost, notices.take(state.invites))
+    virvi.apply(line ? { ...d, say: null } : d)
+    if (line) virvi.say(line, { hold: true })
     hologram.update(state)
     if (topWatch.active && topWatch.check(state.usage, Date.now()) === 'done') { topWatch.close(); loop?.watchUsage(false) }
-    updatePanel(state, d.mood.line)
-    const line = updateLines(state.lost, notices.take(state.invites))
-    if (line) virvi.say(line)
+    updatePanel(state, d.mood.line, state.lost ? LOST_LINE : null)
   }, { now: () => Date.now(), onTick: (fn) => engine.addSystem(() => fn()) })
 
   let toppingUp = false

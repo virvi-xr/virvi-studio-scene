@@ -31,6 +31,8 @@ describe('Virvi lines', () => {
   it('inviteSay', () => {
     expect(inviteSay({ inviterName: 'Ana', designName: 'Red hat' })).toBe('Ana invited you to Red hat.')
     expect(inviteSay({ inviterName: null, designName: 'Red hat' })).toBe('Someone invited you to Red hat.')
+    expect(inviteSay({ inviterName: '  ', designName: 'Red hat' })).toBe('Someone invited you to Red hat.')
+    expect(inviteSay({ inviterName: ' Ana ', designName: 'Red hat' })).toBe('Ana invited you to Red hat.')
   })
   it('lost line', () => expect(LOST_LINE).toBe('You’re no longer on that design.'))
 })

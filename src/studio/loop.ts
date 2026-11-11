@@ -14,7 +14,10 @@ export type LoopState = {
   invites: MyInvite[]
   /** The people on the active design; null until read, and after the design changes. */
   people: People | null
-  /** True for exactly one publish: the active design 404'd and was dropped. */
+  /**
+   * True for exactly one publish: the active design 404'd and was dropped. That publish carries the design landed on (its
+   * detail and people), or no design when none is left; several losses before it are one.
+   */
   lost: boolean
 }
 
@@ -35,12 +38,17 @@ export interface StudioLoop {
   refreshInvites(): void
   /** Read the people on the active design on the next frame. */
   refreshPeople(): void
+  /** The visitor accepted or declined this invite in-world: drop it from the list now, and keep it out of later reads. */
+  answered(inviteId: string): void
   /** Resolves when the poll in flight (if any) is done. */
   settled(): Promise<void>
 }
 
 export const RETRY_MS = 30_000
 export const INVITES_MS = 60_000
+
+/** The member ids of a design, in one comparable string. */
+const memberKey = (d: DesignDetail): string => d.members.map((m) => m.userId).sort().join(',')
 
 /** Not archived, newest first. */
 export const openDesigns = (designs: PublicDesign[]): PublicDesign[] =>
@@ -64,6 +72,8 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
   let peopleFor: string | null = null // the design `people` belongs to
   let peopleStale = false
   let lost = false
+  let lostPending = false // a 404 dropped a design; announced with the next publish that has its replacement read
+  const answeredIds = new Set<string>() // invites answered in-world this visit
   const lostIds = new Set<string>() // designs that 404'd this visit: never picked again on their own
   let nextAt = 0
   let inFlight: Promise<void> | null = null
@@ -81,6 +91,13 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
     lost,
   })
   const publish = () => onUpdate(state())
+  /** Publish, with a pending loss announced in it. */
+  const publishCarryingLost = () => {
+    lost = lostPending
+    lostPending = false
+    publish()
+    lost = false
+  }
 
   async function step(): Promise<void> {
     const mine = epoch
@@ -106,7 +123,12 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
       invitesDueAt = clock.now() + INVITES_MS // before the await: a refreshInvites() during it stays asked for
       try {
         const r = await client.myInvites()
-        if (r.ok) invites = r.body
+        if (r.ok) {
+          const next = r.body.filter((i) => !answeredIds.has(i.id))
+          // One left without an in-world answer (accepted on the website?): re-read the list so its design shows
+          if (invites.some((i) => !next.some((n) => n.id === i.id))) needFull = true
+          invites = next
+        }
       } catch { /* keep the last list */ }
     }
 
@@ -143,7 +165,8 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
       if (stale()) return
       if (!r.ok) {
         if (r.status !== 404) throw new Error('design')
-        // Gone (deleted, left, removed): drop it and land on the newest design still listed
+        // Gone (deleted, left, removed): drop it and land on the newest design still listed. Nothing is published until
+        // the design landed on is read, so the lost line isn't met by a "no design" state in between.
         detail = null
         people = null
         peopleFor = null
@@ -161,14 +184,16 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
           needFull = true
         }
         picked = false
-        lost = announce
-        publish()
-        lost = false
-        // A new pick is read at once (each 404 adds an id, so this ends); with none left, wait the usual delay
-        nextAt = activeDesignId ? clock.now() : clock.now() + pollDelayMs(state().view, null, false)
+        if (announce) lostPending = true
+        // A new pick is read at once (each 404 adds an id, so this ends); with none left, publish and wait the usual delay
+        if (activeDesignId) { nextAt = clock.now(); return }
+        publishCarryingLost()
+        nextAt = clock.now() + pollDelayMs(state().view, null, false)
         return
       }
       if (detail?.activeJob && !r.body.activeJob) needUsage = true // a prompt was used, or given back
+      // Someone joined or left (on the website, say): the people list is stale
+      if (detail && detail.design.id === r.body.design.id && memberKey(detail) !== memberKey(r.body)) peopleStale = true
       detail = r.body
       if (full) { lastFullAt = clock.now(); needFull = false }
       if (full || peopleStale || peopleFor !== activeDesignId) {
@@ -182,7 +207,7 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
         if (stale()) return
       }
     }
-    publish()
+    publishCarryingLost()
     nextAt = needUsage ? clock.now() : Math.min(clock.now() + pollDelayMs(state().view, detail, checkoutOpen || usageWatch), invitesDueAt)
   }
 
@@ -203,6 +228,7 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
     refresh(opts) { if (opts?.full) needFull = true; nextAt = 0; again = true },
     refreshInvites() { invitesDueAt = 0; nextAt = 0; again = true },
     refreshPeople() { peopleStale = true; nextAt = 0; again = true },
+    answered(inviteId) { answeredIds.add(inviteId); invites = invites.filter((i) => i.id !== inviteId) },
     setCheckoutOpen(open) { checkoutOpen = open; if (open) nextAt = Math.min(nextAt, clock.now() + 5000) },
     watchUsage(open) { usageWatch = open; if (open) nextAt = Math.min(nextAt, clock.now() + 5000) },
     settled: () => inFlight ?? Promise.resolve(),

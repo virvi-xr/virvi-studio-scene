@@ -7,18 +7,21 @@ import {
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import type { Direction } from '../studio/director'
 import type { Expression, Pose } from '../studio/moods'
+import { SPEECH_MS, SpeechHold } from '../studio/speech'
 import { animatorStates, revealTarget, yawTowards } from './animation'
 import { HOLOGRAM, VIRVI_SPOT, type Vec3 } from './positions'
 
-const SPEECH_MS = 6_000
 const NEAR_M = 3
 const RUN_MS = 1_000
 const WALK_HOME_MS = 2_000
 
 export interface Virvi {
   apply(d: Direction): void
-  /** Say something over its head for a few seconds. */
-  say(text: string): void
+  /**
+   * Say something over its head for a few seconds. `hold`: a collaboration line (lost, invites), which the director's
+   * stage lines can't replace until it has been up for SPEECH_MS.
+   */
+  say(text: string, opts?: { hold?: boolean }): void
 }
 
 export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
@@ -45,6 +48,7 @@ export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
     outlineWidth: 0.15, outlineColor: Color3.fromHexString('#2a2438'),
   })
   let speechLeft = 0
+  const hold = new SpeechHold()
 
   const tablet = engine.addEntity()
   Transform.create(tablet, { parent: entity, position: Vector3.create(0.12, 0.38, 0.14) })
@@ -107,7 +111,8 @@ export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
     }
   })
 
-  const say = (text: string) => {
+  const say = (text: string, opts?: { hold?: boolean }) => {
+    if (opts?.hold) hold.hold(Date.now())
     TextShape.getMutable(speech).text = text
     speechLeft = SPEECH_MS
   }
@@ -115,7 +120,8 @@ export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
   return {
     say,
     apply(d) {
-      if (d.say) say(d.say)
+      const line = hold.stage(d.say, Date.now())
+      if (line) say(line)
       wanted = { pose: d.mood.pose, face: d.mood.face }
       if (d.reveal) {
         const player = Transform.getOrNull(engine.PlayerEntity)?.position

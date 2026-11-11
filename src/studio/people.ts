@@ -47,8 +47,11 @@ export function designLabel(d: Pick<PublicDesign, 'role' | 'ownerName'>): string
   return `${who ? `${who}’s design` : 'Shared with you'} · ${roleLabel(d.role)}`
 }
 
-export const inviteLine = (i: Pick<MyInvite, 'inviterName' | 'role'>): string =>
-  `${i.inviterName?.trim() || 'Someone'} invited you as a ${i.role}`
+/** As the website's invite row: the inviter's name, or "You’re invited" when it is blank. */
+export function inviteLine(i: Pick<MyInvite, 'inviterName' | 'role'>): string {
+  const who = i.inviterName?.trim()
+  return `${who ? `${who} invited you` : 'You’re invited'} as a ${i.role}`
+}
 
 type Refusal = { code?: string; error?: string }
 const codeOf = (b: Refusal) => b.code ?? b.error
@@ -75,7 +78,8 @@ export function acceptRefusal(body: Refusal): string {
     case 'already_member': return 'You’re already on this design.'
     case 'members_full': return 'This design is full. Ask the owner to make room.'
     case 'expired': return 'This invite has expired. Ask the owner to send a new one.'
-    case 'used': return 'This invite has already been used.'
+    case 'used':
+    case 'invite_not_found': return 'This invite has already been used.' // 404: accepted, declined or cancelled meanwhile
     default: return peopleRefusal(body)
   }
 }
@@ -84,17 +88,18 @@ export function acceptRefusal(body: Refusal): string {
 export type NearbyPlayer = { userId: string; name: string; isGuest: boolean }
 
 /**
- * Players next to the owner who can be invited: drops guests, the visitor, wallets with an open invite and members.
+ * Players next to the owner who can be invited: drops guests, the visitor, wallets with an open invite (expiring after
+ * `now`, in ms; an expired one can be invited again) and members.
  * Empty unless the visitor is the owner (only the owner's People carries `invites`).
  *
  * Limitation: the server's members carry a Virvi user id and display name, not a wallet, so a member can only be matched
  * by display name (case-insensitive), as a best effort. A member missed this way is still refused by the server with
  * `already_member`, which the panel shows through `peopleRefusal`.
  */
-export function nearbyInvitable(players: NearbyPlayer[], meWallet: string | null, people: People | null): NearbyPlayer[] {
+export function nearbyInvitable(players: NearbyPlayer[], meWallet: string | null, people: People | null, now: number): NearbyPlayer[] {
   if (!people?.invites) return []
   const me = meWallet?.toLowerCase() ?? null
-  const invited = new Set(people.invites.flatMap((i) => (i.wallet ? [i.wallet.toLowerCase()] : [])))
+  const invited = new Set(people.invites.flatMap((i) => (i.wallet && Date.parse(i.expiresAt) > now ? [i.wallet.toLowerCase()] : [])))
   const memberNames = new Set(people.members.flatMap((m) => (m.displayName?.trim() ? [m.displayName.trim().toLowerCase()] : [])))
   return players
     .filter((p) => {
