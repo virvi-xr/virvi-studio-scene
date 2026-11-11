@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { startStudioLoop, type LoopState } from '../src/studio/loop'
 import type { ApiResult, SignInResult } from '../src/api/client'
-import type { DesignDetail, PublicDesign, Usage } from '../src/api/types'
+import type { DesignDetail, MyInvite, People, PublicDesign, Usage } from '../src/api/types'
 
 const ok = <T,>(body: T): ApiResult<T> => ({ ok: true, status: 200, body })
 const design = (id: string, createdAt: string, archivedAt: string | null = null): PublicDesign =>
@@ -15,6 +15,11 @@ function fake(opts: { signIn?: SignInResult; designs?: PublicDesign[] } = {}) {
   const calls: string[] = []
   const c = {
     calls,
+    social: [] as string[], // invites and people reads, kept apart from `calls`
+    inviteList: [] as MyInvite[],
+    inviteFail: false,
+    peopleOf: (id: string): People => ({ members: [{ userId: 'u-' + id, displayName: id, role: 'owner', joinedAt: '' }] as any }),
+    peopleGate: null as null | Promise<void>,
     signInResult: opts.signIn ?? 'studio' as SignInResult,
     designList: opts.designs ?? [design('old', '2026-01-01'), design('new', '2026-03-01'), design('gone', '2026-04-01', '2026-04-02')],
     detail: (id: string) => detailOf(id),
@@ -26,6 +31,8 @@ function fake(opts: { signIn?: SignInResult; designs?: PublicDesign[] } = {}) {
     async renewIfDue() { calls.push('renewIfDue') },
     async usage() { calls.push('usage'); if (c.fail === 'usage') throw new Error('x'); return c.usageResult },
     async designs() { calls.push('designs'); return ok(c.designList) },
+    async myInvites() { c.social.push('invites'); if (c.inviteFail) throw new Error('x'); return ok(c.inviteList) },
+    async people(id: string) { c.social.push(`people:${id}`); if (c.peopleGate) await c.peopleGate; return ok(c.peopleOf(id)) },
     async design(id: string) { calls.push(`design:${id}`); if (c.fail === 'design') throw new Error('boom'); return ok(c.detail(id)) },
   }
   return c
@@ -231,18 +238,18 @@ describe('startStudioLoop', () => {
     expect(c.calls).toEqual(['renewIfDue', 'usage', 'designs', 'design:old'])
   })
 
-  it('a design that is gone (404) falls back to a full read', async () => {
+  it('a design that is gone (404) is dropped, the list re-read and the newest listed design selected', async () => {
     const c = fake()
     const { frame, clock, loop } = setup(c)
     await frame()
     const design = c.design
     c.design = async (id: string) => { c.calls.push(`design:${id}`); return { ok: false, status: 404, body: {} } as any }
     c.calls.length = 0
+    c.designList = [design0()]
     await frame(clock.t + 30_000)
     c.design = design
-    c.designList = [design0()]
     await frame()
-    expect(c.calls).toEqual(['renewIfDue', 'design:new', 'renewIfDue', 'usage', 'designs', 'design:only'])
+    expect(c.calls).toEqual(['renewIfDue', 'design:new', 'designs', 'renewIfDue', 'design:only'])
     expect(loop.state().activeDesignId).toBe('only')
   })
 
@@ -315,5 +322,139 @@ describe('watchUsage', () => {
     c.calls.length = 0
     await frame(clock.t + 5_000)
     expect(c.calls).toEqual([])
+  })
+})
+
+describe('invites, people and losing access', () => {
+  it('invites: read on the first studio poll, then every 60 s', async () => {
+    const c = fake()
+    c.inviteList = [{ id: 'i1', designId: 'd', designName: 'D', inviterName: 'Ann', role: 'viewer', expiresAt: '' }]
+    const { frame, clock, loop } = setup(c)
+    await frame()
+    expect(c.social.filter((x) => x === 'invites')).toHaveLength(1)
+    expect(loop.state().invites.map((i) => i.id)).toEqual(['i1'])
+    await frame(clock.t + 30_000)
+    expect(c.social.filter((x) => x === 'invites')).toHaveLength(1)
+    await frame(clock.t + 30_000)
+    expect(c.social.filter((x) => x === 'invites')).toHaveLength(2)
+  })
+
+  it('invites: even when polls are slower than 60 s (checkout closed, long idle delay), the next poll is due by then', async () => {
+    const c = fake()
+    const { frame, clock } = setup(c)
+    await frame()
+    c.social.length = 0
+    await frame(clock.t + 60_000)
+    expect(c.social).toContain('invites')
+  })
+
+  it.each(['guest', 'not_studio'] as const)('no invites call for a %s visitor', async (signIn) => {
+    const c = fake({ signIn })
+    const { frame, clock } = setup(c)
+    await frame()
+    await frame(clock.t + 3_600_000)
+    expect(c.social).toEqual([])
+  })
+
+  it('refreshInvites() re-reads them on the next frame', async () => {
+    const c = fake()
+    const { frame, loop } = setup(c)
+    await frame()
+    c.social.length = 0
+    c.inviteList = [{ id: 'i2' } as any]
+    loop.refreshInvites()
+    await frame()
+    expect(c.social).toEqual(['invites'])
+    expect(loop.state().invites.map((i) => i.id)).toEqual(['i2'])
+  })
+
+  it('a failed invites read keeps the last list and the rest of the poll goes on', async () => {
+    const c = fake()
+    c.inviteList = [{ id: 'i1' } as any]
+    const { frame, loop, clock } = setup(c)
+    await frame()
+    c.inviteFail = true
+    loop.refreshInvites()
+    c.calls.length = 0
+    await frame(clock.t)
+    expect(loop.state().invites.map((i) => i.id)).toEqual(['i1'])
+    expect(c.calls).toContain('design:new')
+  })
+
+  it('people: read for the active design on the first read, on select and on full reads', async () => {
+    const c = fake()
+    const { frame, loop } = setup(c)
+    await frame()
+    expect(c.social.filter((x) => x.startsWith('people'))).toEqual(['people:new'])
+    expect(loop.state().people?.members[0].userId).toBe('u-new')
+    loop.select('old')
+    expect(loop.state().people).toBeNull()
+    await frame()
+    expect(loop.state().people?.members[0].userId).toBe('u-old')
+    c.social.length = 0
+    loop.refresh({ full: true })
+    await frame()
+    expect(c.social.filter((x) => x.startsWith('people'))).toEqual(['people:old'])
+  })
+
+  it('people: not re-read on a plain poll; refreshPeople() reads again', async () => {
+    const c = fake()
+    const { frame, loop, clock } = setup(c)
+    await frame()
+    c.social.length = 0
+    await frame(clock.t + 30_000)
+    expect(c.social.filter((x) => x.startsWith('people'))).toEqual([])
+    loop.refreshPeople()
+    await frame()
+    expect(c.social.filter((x) => x.startsWith('people'))).toEqual(['people:new'])
+  })
+
+  it('people for a design that stopped being active are dropped', async () => {
+    const c = fake()
+    const { frame, loop, clock } = setup(c)
+    await frame()
+    let release!: () => void
+    c.peopleGate = new Promise<void>((r) => { release = r })
+    loop.refresh({ full: true })
+    clock.fn!() // the poll reads design:new then waits on people:new
+    await new Promise((r) => setTimeout(r, 0))
+    loop.select('old')
+    c.peopleGate = null
+    release()
+    await loop.settled()
+    expect(loop.state().people).toBeNull()
+    await frame()
+    expect(loop.state().people?.members[0].userId).toBe('u-old')
+  })
+
+  it('a 404 on the active design: clears detail and people, selects the newest listed design, lost for one publish only', async () => {
+    const c = fake()
+    const { frame, loop, clock, updates } = setup(c)
+    await frame()
+    const design = c.design
+    c.design = async (id: string) => { c.calls.push(`design:${id}`); return id === 'new' ? ({ ok: false, status: 404, body: {} } as any) : design(id) }
+    c.designList = [design0(), design('older', '2026-01-01')]
+    c.calls.length = 0
+    const n = updates.length
+    await frame(clock.t + 30_000)
+    const dropped = updates.slice(n)
+    expect(dropped).toHaveLength(1)
+    expect(dropped[0]).toMatchObject({ lost: true, detail: null, people: null, activeDesignId: 'only' })
+    expect(loop.state().lost).toBe(false)
+    await frame()
+    expect(updates.filter((u) => u.lost)).toHaveLength(1)
+    expect(loop.state().detail?.design.id).toBe('only')
+    expect(loop.state().people?.members[0].userId).toBe('u-only')
+  })
+
+  it('a 404 with no design left selects none', async () => {
+    const c = fake()
+    const { frame, loop, clock, updates } = setup(c)
+    await frame()
+    c.design = async () => ({ ok: false, status: 404, body: {} }) as any
+    c.designList = []
+    await frame(clock.t + 30_000)
+    expect(updates[updates.length - 1]).toMatchObject({ lost: true, activeDesignId: null, detail: null, people: null })
+    expect(loop.state().activeDesignId).toBeNull()
   })
 })

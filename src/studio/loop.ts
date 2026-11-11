@@ -1,12 +1,24 @@
 // The poll loop, run from an engine system: sign in, then read usage, designs and the active design at the website's
 // cadence. No ECS imports: the clock hands it a per-frame callback, so tests drive it with a fake one.
 import type { ApiResult, SignInResult, StudioClient } from '../api/client'
-import type { DesignDetail, PublicDesign, Usage } from '../api/types'
+import type { DesignDetail, MyInvite, People, PublicDesign, Usage } from '../api/types'
 import { needsFullReread, pollDelayMs, viewOf, type StudioView } from './state'
 
-export type LoopState = { view: StudioView; detail: DesignDetail | null; usage: Usage | null; designs: PublicDesign[]; activeDesignId: string | null }
+export type LoopState = {
+  view: StudioView
+  detail: DesignDetail | null
+  usage: Usage | null
+  designs: PublicDesign[]
+  activeDesignId: string | null
+  /** Invites to the visitor, read every 60 s. A failed read keeps the last list. */
+  invites: MyInvite[]
+  /** The people on the active design; null until read, and after the design changes. */
+  people: People | null
+  /** True for exactly one publish: the active design 404'd and was dropped. */
+  lost: boolean
+}
 
-export type LoopClient = Pick<StudioClient, 'signIn' | 'hasToken' | 'renewIfDue' | 'usage' | 'designs' | 'design'>
+export type LoopClient = Pick<StudioClient, 'signIn' | 'hasToken' | 'renewIfDue' | 'usage' | 'designs' | 'design' | 'people' | 'myInvites'>
 export type LoopClock = { now(): number; onTick(fn: () => void): void }
 
 export interface StudioLoop {
@@ -19,11 +31,16 @@ export interface StudioLoop {
   setCheckoutOpen(open: boolean): void
   /** A top-up checkout is open: poll every 5 s and re-read usage on each poll. */
   watchUsage(open: boolean): void
+  /** Read the invites to the visitor on the next frame. */
+  refreshInvites(): void
+  /** Read the people on the active design on the next frame. */
+  refreshPeople(): void
   /** Resolves when the poll in flight (if any) is done. */
   settled(): Promise<void>
 }
 
 export const RETRY_MS = 30_000
+export const INVITES_MS = 60_000
 
 /** Not archived, newest first. */
 export const openDesigns = (designs: PublicDesign[]): PublicDesign[] =>
@@ -41,6 +58,12 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
   let lastFullAt = 0
   let checkoutOpen = false
   let usageWatch = false
+  let invites: MyInvite[] = []
+  let invitesDueAt = 0
+  let people: People | null = null
+  let peopleFor: string | null = null // the design `people` belongs to
+  let peopleStale = false
+  let lost = false
   let nextAt = 0
   let inFlight: Promise<void> | null = null
   let epoch = 0 // bumped by select: a step that started before it drops what it read
@@ -52,6 +75,9 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
     usage: usageResult?.ok ? usageResult.body : null,
     designs,
     activeDesignId,
+    invites,
+    people,
+    lost,
   })
   const publish = () => onUpdate(state())
 
@@ -72,6 +98,15 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
       needFull = true
     } else {
       await client.renewIfDue()
+    }
+
+    // Invites to the visitor: studio sign-in only (we are past the check above), independent of the design
+    if (clock.now() >= invitesDueAt) {
+      try {
+        const r = await client.myInvites()
+        if (r.ok) invites = r.body
+      } catch { /* keep the last list */ }
+      invitesDueAt = clock.now() + INVITES_MS
     }
 
     const full = needFull || needsFullReread(lastFullAt, clock.now())
@@ -98,6 +133,8 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
 
     if (activeDesignId === null) {
       detail = null
+      people = null
+      peopleFor = null
       needFull = true // look for a design made on the website
       lastFullAt = clock.now()
     } else {
@@ -105,21 +142,43 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
       if (stale()) return
       if (!r.ok) {
         if (r.status !== 404) throw new Error('design')
-        // Gone (deleted, or another account): start over from the design list
-        activeDesignId = null
-        picked = false
+        // Gone (deleted, left, removed): drop it and land on the newest design still listed
         detail = null
-        needFull = true
+        people = null
+        peopleFor = null
+        const list = await client.designs()
+        if (stale()) return
+        if (list.ok) {
+          designs = openDesigns(list.body)
+          activeDesignId = designs[0]?.id ?? null
+          lastFullAt = clock.now()
+        } else {
+          activeDesignId = null
+          needFull = true
+        }
+        picked = false
+        lost = true
         publish()
+        lost = false
         nextAt = clock.now()
         return
       }
       if (detail?.activeJob && !r.body.activeJob) needUsage = true // a prompt was used, or given back
       detail = r.body
       if (full) { lastFullAt = clock.now(); needFull = false }
+      if (full || peopleStale || peopleFor !== activeDesignId) {
+        const id = activeDesignId
+        peopleStale = false
+        try {
+          const p = await client.people(id)
+          // Dropped if the visitor moved to another design meanwhile
+          if (!stale() && activeDesignId === id && p.ok) { people = p.body; peopleFor = id }
+        } catch { /* keep the last people */ }
+        if (stale()) return
+      }
     }
     publish()
-    nextAt = needUsage ? clock.now() : clock.now() + pollDelayMs(state().view, detail, checkoutOpen || usageWatch)
+    nextAt = needUsage ? clock.now() : Math.min(clock.now() + pollDelayMs(state().view, detail, checkoutOpen || usageWatch), invitesDueAt)
   }
 
   clock.onTick(() => {
@@ -135,8 +194,10 @@ export function startStudioLoop(client: LoopClient, onUpdate: (state: LoopState)
 
   return {
     state,
-    select(id) { epoch++; activeDesignId = id; picked = id !== null; detail = null; nextAt = 0; again = true; if (id === null) needFull = true },
+    select(id) { epoch++; activeDesignId = id; picked = id !== null; detail = null; people = null; peopleFor = null; nextAt = 0; again = true; if (id === null) needFull = true },
     refresh(opts) { if (opts?.full) needFull = true; nextAt = 0; again = true },
+    refreshInvites() { invitesDueAt = 0; nextAt = 0; again = true },
+    refreshPeople() { peopleStale = true; nextAt = 0; again = true },
     setCheckoutOpen(open) { checkoutOpen = open; if (open) nextAt = Math.min(nextAt, clock.now() + 5000) },
     watchUsage(open) { usageWatch = open; if (open) nextAt = Math.min(nextAt, clock.now() + 5000) },
     settled: () => inFlight ?? Promise.resolve(),

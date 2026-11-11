@@ -13,7 +13,7 @@ const detail = (rev: number): DesignDetail => ({
   set: { revisions: '', views: {}, checks: [], freeFixesLeft: {} }, lastPrompt: null,
 })
 const state = (view: StudioView, d: DesignDetail | null = null): LoopState =>
-  ({ view, detail: d, usage: null, designs: [], activeDesignId: d ? 'd1' : null })
+  ({ view, detail: d, usage: null, designs: [], activeDesignId: d ? 'd1' : null, invites: [], people: null, lost: false })
 const building: StudioView = { stage: 'building', phase: 'modelling', progress: [] }
 
 describe('Director', () => {
