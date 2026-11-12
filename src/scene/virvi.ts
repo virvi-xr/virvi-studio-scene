@@ -1,8 +1,9 @@
-// Virvi in the scene: body + face Animator, speech over its head, the tablet prop, the reveal run, and opening the
-// panel on a click or when the visitor walks up. Logic lives in animation.ts and studio/director.ts; this only wires.
+// Virvi in the scene: body + face Animator, speech over its head, the tablet prop, the reveal run, following the
+// visitor around the studio, and opening the panel on a click or the first time the visitor walks up. Logic lives in
+// animation.ts, walk.ts and studio/director.ts; this only wires.
 import {
-  Animator, Billboard, BillboardMode, ColliderLayer, EasingFunction, engine, Entity, GltfContainer, InputAction,
-  Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, pointerEventsSystem, TextShape, Transform, Tween, tweenSystem, VisibilityComponent,
+  Animator, Billboard, BillboardMode, ColliderLayer, engine, Entity, GltfContainer, InputAction,
+  Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, pointerEventsSystem, TextShape, Transform, VisibilityComponent,
 } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import type { Direction } from '../studio/director'
@@ -12,12 +13,22 @@ import { cut, plateSize } from '../studio/chat'
 import { animatorStates, ONCE_MS, presentYaw, revealTarget, shownPose, yawTowards } from './animation'
 import { HOLOGRAM, VIRVI_SPOT, type Vec3 } from './positions'
 import { localOf } from './root'
+import { findPath, followGoal, inside, pathLength } from './walk'
 
 const SPEECH_WRAP = 1.8 // metres
 
 const NEAR_M = 3
-const RUN_MS = 1_000
-const WALK_HOME_MS = 2_000
+const WALK_SPEED = 1.5 // m/s
+const RUN_SPEED = 3.4
+/** Further than this to go and Virvi runs to catch up. */
+const RUN_OVER_M = 5
+const FOLLOW_EVERY_S = 0.3
+/** The player has moved this far from where Virvi was heading: head for where they are now. */
+const REPLAN_M = 1
+/** Asleep or sitting, Virvi stays where it is. */
+const STAYS: Pose[] = ['sleep', 'sit']
+
+type Moving = 'reveal' | 'follow' | null
 
 export interface Virvi {
   apply(d: Direction): void
@@ -32,8 +43,9 @@ export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
   const home: Vec3 = { ...VIRVI_SPOT.position }
   let pose: Pose = 'idle'
   let face: Expression = 'happy'
-  let moving: 'reveal' | 'home' | null = null
-  let atHome = true
+  let moving: Moving = null
+  let route: Vec3[] = []
+  let speed = WALK_SPEED
   let wanted: { pose: Pose; face: Expression } = { pose, face }
   // A wave or jump that has played through: Virvi idles instead until something else is wanted
   let finished: Pose | null = null
@@ -86,42 +98,93 @@ export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
     if (restart) onceLeft = ONCE_MS[p] ?? 0
   }
 
-  function moveTo(to: Vec3, ms: number, how: 'reveal' | 'home') {
-    const from = Transform.get(entity).position
-    Transform.getMutable(entity).rotation = Quaternion.fromEulerDegrees(0, yawTowards(from, to), 0)
-    Tween.createOrReplace(entity, {
-      mode: Tween.Mode.Move({ start: Vector3.clone(from), end: Vector3.create(to.x, to.y, to.z) }),
-      duration: ms,
-      easingFunction: EasingFunction.EF_EASEOUTQUAD,
-    })
+  /** Walk (or run) along a path's corners; the pose plays once it gets there. */
+  function go(path: Vec3[], how: Exclude<Moving, null>) {
+    if (!path.length) return false
+    route = path
     moving = how
-    play(how === 'reveal' ? 'run' : 'walk', how === 'reveal' ? 'excited' : face)
+    const far = how === 'reveal' || pathLength(Transform.get(entity).position, path) > RUN_OVER_M
+    speed = far ? RUN_SPEED : WALK_SPEED
+    play(far ? 'run' : 'walk', how === 'reveal' ? 'excited' : face)
+    return true
+  }
+
+  const playerHere = (): Vec3 | null => {
+    const seen = Transform.getOrNull(engine.PlayerEntity)?.position
+    return seen ? localOf(seen) : null
+  }
+
+  const turnTo = (yaw: number) => { Transform.getMutable(entity).rotation = Quaternion.fromEulerDegrees(0, yaw, 0) }
+
+  /** Face what matters from where Virvi stands: the design while presenting it, else the player, else the door. */
+  function settleFacing() {
+    const at = Transform.get(entity).position
+    const player = playerHere()
+    if (wanted.pose === 'point') turnTo(presentYaw(at, HOLOGRAM.position))
+    else if (player && inside(player)) turnTo(yawTowards(at, player))
+    else turnTo(VIRVI_SPOT.rotationY)
   }
 
   function arrived() {
-    Tween.deleteFrom(entity)
-    const at = Transform.get(entity).position
-    if (moving === 'reveal') {
-      atHome = false
-      // Side-on to the design, so Virvi faces the visitor and points across at it
-      Transform.getMutable(entity).rotation = Quaternion.fromEulerDegrees(0, presentYaw(at, HOLOGRAM.position), 0)
-      wanted = { pose: 'point', face: 'proud' }
-    } else {
-      atHome = true
-      Transform.getMutable(entity).rotation = Quaternion.fromEulerDegrees(0, VIRVI_SPOT.rotationY, 0)
-    }
+    route = []
+    if (moving === 'reveal') wanted = { pose: 'point', face: 'proud' }
     moving = null
+    settleFacing()
     play(wanted.pose, wanted.face)
   }
 
+  /** One frame of walking: along the route at `speed`, turned the way it goes. */
+  function step(dt: number) {
+    let left = speed * dt
+    const t = Transform.getMutable(entity)
+    while (left > 0 && route.length) {
+      const next = route[0]
+      const dx = next.x - t.position.x
+      const dz = next.z - t.position.z
+      const d = Math.hypot(dx, dz)
+      if (d > 0.001) t.rotation = Quaternion.fromEulerDegrees(0, yawTowards(t.position, next), 0)
+      if (d <= left) {
+        t.position = Vector3.create(next.x, 0, next.z)
+        left -= d
+        route.shift()
+      } else {
+        t.position = Vector3.create(t.position.x + (dx / d) * left, 0, t.position.z + (dz / d) * left)
+        left = 0
+      }
+    }
+    if (!route.length) arrived()
+  }
+
+  /** Keep up with the player in the studio; back to the spot by the door when they leave it. */
+  function follow() {
+    if (moving === 'reveal' || STAYS.includes(wanted.pose)) return
+    const me = Transform.get(entity).position
+    const player = playerHere()
+    const goal = player && inside(player) ? followGoal(player, me) : Vector3.distance(me, home) > 0.3 ? home : null
+    if (!goal) {
+      if (!moving && player && inside(player) && wanted.pose !== 'point') {
+        // Standing by: turn to keep the player in view, but not for every small step they take
+        const want = yawTowards(me, player)
+        const now = Quaternion.toEulerAngles(Transform.get(entity).rotation).y
+        if (Math.abs(((want - now + 540) % 360) - 180) > 35) turnTo(want)
+      }
+      return
+    }
+    const end = route[route.length - 1]
+    if (moving && end && Math.hypot(end.x - goal.x, end.z - goal.z) < REPLAN_M) return
+    go(findPath(me, goal), 'follow')
+  }
+
   let nearCheck = 0
+  let followCheck = 0
   let near = false
+  let autoOpened = false
   engine.addSystem((dt) => {
     if (speechLeft > 0) {
       speechLeft -= dt * 1000
       if (speechLeft <= 0) setSpeech('')
     }
-    if (moving && tweenSystem.tweenCompleted(entity)) arrived()
+    if (moving) step(dt)
     if (onceLeft > 0) {
       onceLeft -= dt * 1000
       if (onceLeft <= 0) {
@@ -129,14 +192,18 @@ export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
         play(pose, face)
       }
     }
+    followCheck += dt
+    if (followCheck >= FOLLOW_EVERY_S) {
+      followCheck = 0
+      follow()
+    }
     nearCheck += dt
     if (nearCheck >= 1) {
       nearCheck = 0
-      const seen = Transform.getOrNull(engine.PlayerEntity)?.position
-      const player = seen ? localOf(seen) : undefined
-      const me = Transform.get(entity).position
-      const isNear = !!player && Vector3.distance(player, me) < NEAR_M
-      if (isNear && !near) onInteract() // on walking up, not every second while standing there
+      const player = playerHere()
+      const isNear = !!player && Vector3.distance(player, Transform.get(entity).position) < NEAR_M
+      // The first time the visitor walks up, the chat opens; after that it's the launcher (Virvi now follows them about)
+      if (isNear && !near && !autoOpened) { autoOpened = true; onInteract() }
       near = isNear
     }
   })
@@ -154,14 +221,12 @@ export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
       if (line) say(line)
       wanted = { pose: d.mood.pose, face: d.mood.face }
       if (d.reveal) {
-        const seen = Transform.getOrNull(engine.PlayerEntity)?.position
-      const player = seen ? localOf(seen) : undefined
-        if (player) return moveTo(revealTarget(player, Transform.get(entity).position), RUN_MS, 'reveal')
+        const player = playerHere()
+        if (player && go(findPath(Transform.get(entity).position, revealTarget(player, Transform.get(entity).position)), 'reveal')) return
         wanted = { pose: 'point', face: 'proud' }
+        settleFacing()
       }
-      if (moving) return // the run or walk finishes first, then plays what's wanted
-      // Back to its spot once the design it was presenting moves on (a new prompt, a failure, …)
-      if (!atHome && d.mood.pose !== 'point') return moveTo(home, WALK_HOME_MS, 'home')
+      if (moving) return // the walk finishes first, then plays what's wanted
       play(wanted.pose, wanted.face)
     },
   }

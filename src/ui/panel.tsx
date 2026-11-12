@@ -20,6 +20,8 @@ import { KindPicker } from './kinds'
 import { PeopleView } from './people'
 import { InvitePicker, type InviteRole } from './invite'
 import { Proposal } from './proposal'
+import { Launcher } from './launcher'
+import type { Expression } from '../studio/moods'
 
 export type PanelDeps = {
   client: Pick<StudioClient, 'prompt' | 'createDesign' | 'renameDesign' | 'archiveDesign' | 'me' | 'inviteWallet' | 'acceptInvite' | 'declineInvite' | 'leave'>
@@ -53,11 +55,15 @@ const ui = {
   archive: new LeaveConfirm(), // the same second-click confirm, for Archive
   ticks: { messageId: '', ticked: [] as string[] },
   expanded: new Set<string>(), // messages opened to their full text
+  face: 'happy' as Expression, // Virvi's face, for the launcher
 }
 
 let deps: PanelDeps
 
 export const openPanel = () => { ui.open = true }
+
+/** Virvi's current face (the director's mood), shown on the launcher while the chat is closed. */
+export const setPanelFace = (face: Expression) => { ui.face = face }
 
 /** `line`: the director's stage line; `held`: a collaboration line, which the stage line can't replace for SPEECH_MS. */
 export function updatePanel(state: LoopState, line: string | null, held: string | null = null) {
@@ -214,7 +220,7 @@ function chatHeight(items: { id: string }[]): number {
 }
 
 function PanelUi() {
-  if (!ui.open) return null
+  if (!ui.open) return <Launcher view={ui.state?.view ?? { stage: 'signing_in' }} face={ui.face} onOpen={openPanel} />
   const s = ui.state
   const view = s?.view ?? { stage: 'signing_in' as const }
   const detail = s?.detail ?? null

@@ -19,7 +19,7 @@ import { createHologram } from './scene/hologram'
 import { Director } from './studio/director'
 import { startStudioLoop, type StudioLoop } from './studio/loop'
 import { CHECKOUT_FAILED_LINE, TopUpWatch, topupNext } from './studio/checkout'
-import { mountPanel, openPanel, updatePanel } from './ui/panel'
+import { mountPanel, openPanel, setPanelFace, updatePanel } from './ui/panel'
 
 /** Signed fetch for the scene: keeps the real status (a non-2xx is not turned into a 200). */
 export const signed: Fetcher = async (url, init) => {
@@ -73,6 +73,7 @@ export async function main() {
     hologram.update(state)
     if (topWatch.active && topWatch.check(state.usage, Date.now()) === 'done') { topWatch.close(); loop?.watchUsage(false) }
     updatePanel(state, d.mood.line, state.lost ? LOST_LINE : null)
+    setPanelFace(d.mood.face)
   }, { now: () => Date.now(), onTick: (fn) => engine.addSystem(() => fn()) })
 
   let toppingUp = false
