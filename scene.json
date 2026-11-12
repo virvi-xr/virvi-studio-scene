@@ -1,7 +1,8 @@
 {
   "display": {
     "title": "Virvi Design Studio",
-    "description": "Chat with your own Virvi and design things together"
+    "description": "Chat with your own Virvi and design things together",
+    "navmapThumbnail": "images/scene-thumbnail.jpg"
   },
   "scene": {
     "parcels": ["0,0"],
