@@ -1,4 +1,6 @@
-// Render frames on the hologram: which frame a drag lands on, the frame URL, and what to load ahead. Pure.
+// Render frames on the hologram: which frame a drag lands on, the frame URL, what to load ahead, and an emote view's
+// playback and sound. Pure.
+import type { DesignDetail } from '../api/types'
 
 /** The frame format the scene asks for. The webp spike was inconclusive, and the server serves `?fmt=png`. */
 export const FRAME_FORMAT: 'webp' | 'png' = 'png'
@@ -84,3 +86,12 @@ export function playback(fps: number | null | undefined): { stride: number; inte
 /** The frames to load next while playing: the next `n` it will show, in order. */
 export const playAhead = (current: number, frames: number, stride: number, n: number): number[] =>
   frames <= 1 ? [] : Array.from({ length: n }, (_, k) => mod(current + (k + 1) * stride, frames)).filter((i, k, a) => i !== current && a.indexOf(i) === k)
+
+/** The emote's sound to play with an emote view: an emote design's own (its revision's signed link), else none. */
+export function emoteSound(detail: DesignDetail | null, viewKey: string | null): string | null {
+  if (!detail || !viewKey || detail.design.kind !== 'emote' || !playsItself(viewKey)) return null
+  return detail.pieces.find((p) => p.category === 'emote')?.revision?.sound ?? null
+}
+
+/** Where in the sound a frame falls: the frames step through the emote at `fps`, from its start. */
+export const soundTime = (frame: number, fps: number | null | undefined): number => frame / (fps && fps > 0 ? fps : PLAY_DEFAULT_FPS)

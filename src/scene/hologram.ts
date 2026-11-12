@@ -1,7 +1,7 @@
 // The hologram: one plane showing the server's render frames, spun by arrows or a drag (an emote view plays by itself
-// until paused), with world buttons beside it for the views, the pieces and the emote checks. Each visitor's scene draws only their own. Logic lives in
+// until paused, with its sound), with world buttons beside it for the views, the pieces and the emote checks. Each visitor's scene draws only their own. Logic lives in
 // studio/views.ts and studio/frames.ts; this only wires.
-import { engine, Entity, InputAction, inputSystem, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, ColliderLayer, PointerEvents, pointerEventsSystem, PrimaryPointerInfo, TextShape, Transform } from '@dcl/sdk/ecs'
+import { AudioSource, engine, Entity, InputAction, inputSystem, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, ColliderLayer, PointerEvents, pointerEventsSystem, PrimaryPointerInfo, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import type { StudioClient } from '../api/client'
 import type { DesignDetail } from '../api/types'
@@ -9,13 +9,13 @@ import type { WallEntry } from '../api/types'
 import { actionRefusal, holoControls } from '../studio/roles'
 import { isViewerRefusal } from '../studio/people'
 import { plateSize } from '../studio/chat'
-import { FrameCache, frameIndexAfterDrag, frameSrc, playAhead, playback, playsItself, spinFrameCount } from '../studio/frames'
+import { emoteSound, FrameCache, frameIndexAfterDrag, frameSrc, playAhead, playback, playsItself, soundTime, spinFrameCount } from '../studio/frames'
 import type { LoopState } from '../studio/loop'
 import { freshWallEntry, wallLabel, wallTakeoverEnds, type TakeoverAt } from '../studio/wall'
 import { checkUi, viewChoices, ViewAsks, viewStatus, type ViewChoice } from '../studio/views'
 import { worldButton, type WorldButton } from './buttons'
 import { ROOT } from './root'
-import { BACK, CLIP, FINE, LEFT_ARROW, MARKET, PLAY, RIGHT_ARROW, type Rect } from './holo-layout'
+import { BACK, CLIP, FINE, LEFT_ARROW, MARKET, PLAY, RIGHT_ARROW, SOUND, type Rect } from './holo-layout'
 import { createFinalize, type FinalizeDeps } from './finalize'
 import { HOLOGRAM } from './positions'
 
@@ -89,6 +89,11 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
   let wallAt: TakeoverAt = { designId: null, stage: '' }
   let paused = false // an emote view stopped by the visitor (Pause, the arrows or a drag), until Play or another view
   let playClock = 0
+  let soundOn = true // the visitor's mute, kept across views
+  let heard: string | null = null // the sound playing now
+  // An emote's sound plays from the hologram, heard only by this visitor (each scene draws its own hologram)
+  const audio = engine.addEntity()
+  Transform.create(audio, { parent: rig })
 
   const ctl = () => holoControls(state?.detail?.role ?? null)
   // A viewer can't ask for renders: they see the views that are already ready (and the website link)
@@ -188,6 +193,7 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
       if (p) { wallEntry = null; category = p.category; picked = null; note = null; redraw() }
     }))
   const playButton = worldButton(rig, at(PLAY), PLAY, () => { paused = !paused; playClock = 0; redraw() })
+  const soundButton = worldButton(rig, at(SOUND), SOUND, () => { soundOn = !soundOn; redraw() })
   const fineButton = worldButton(rig, at(FINE), FINE, () => void check(true))
   const clipButton = worldButton(rig, at(CLIP), CLIP, () => void check(false))
   // A wall entry's buttons take the right-hand column (its view buttons are hidden then): below the hologram is the lounge table
@@ -240,15 +246,35 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     return playback(state?.detail?.set.views[c.key]?.fps)
   }
 
+  const viewFps = () => { const c = current(); return c ? state?.detail?.set.views[c.key]?.fps ?? null : null }
+  /** The emote's sound for the view on the plane, whether or not it is playing. */
+  const viewSound = () => (wallEntry ? null : emoteSound(state?.detail ?? null, picked))
+
+  /** Play the sound while the emote plays (from where the frames are), stop it when they stop; back to its start on a loop. */
+  function updateSound(looped: boolean) {
+    const want = soundOn && !paused && !dragging && holding === 0 && animating() ? viewSound() : null
+    if (want !== heard) {
+      if (want) AudioSource.createOrReplace(audio, { audioClipUrl: want, playing: true, loop: true, global: true, volume: 1, currentTime: soundTime(frame, viewFps()) })
+      else if (heard) AudioSource.getMutable(audio).playing = false
+      heard = want
+    } else if (want && looped) {
+      const a = AudioSource.getMutable(audio)
+      a.currentTime = a.currentTime === 0 ? 0.001 : 0 // a changed value, so the explorer seeks again
+      a.playing = true
+    }
+  }
+
   // An emote view plays at the render's own speed, a frame (or every few) at a time
   engine.addSystem((dt) => {
     const play = paused || dragging || holding !== 0 ? null : animating()
-    if (!play) { playClock = 0; return }
+    if (!play) { playClock = 0; updateSound(false); return }
     playClock += dt
-    if (playClock < play.interval) return
+    if (playClock < play.interval) return updateSound(false)
     playClock = Math.min(playClock - play.interval, play.interval) // a slow frame doesn't make it race to catch up
+    const before = frame
     frame = (frame + play.stride) % urls.length
     showFrame()
+    updateSound(frame < before)
   })
 
   let prefetchClock = 0
@@ -290,6 +316,7 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     fineButton.show(false)
     clipButton.show(false)
     playButton.show(false)
+    soundButton.show(false)
     finalize.hide()
     if (e.frames.join('|') !== urls.join('|')) {
       urls = e.frames
@@ -359,6 +386,9 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     const plays = !!animating()
     playButton.show(plays)
     if (plays) playButton.set(paused ? 'Play' : 'Pause', paused ? 'idle' : 'on')
+    const hasSound = plays && !!viewSound()
+    soundButton.show(hasSound)
+    if (hasSound) soundButton.set(soundOn ? 'Sound on' : 'Muted', soundOn ? 'on' : 'idle')
 
     const ui = checks()
     fineButton.show(!!ui && !ui.fixing && ctl().clipping)

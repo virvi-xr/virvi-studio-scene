@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { FRAME_FORMAT, FrameCache, frameIndexAfterDrag, frameSrc, frameSrcFor, playAhead, playback, playsItself, spinFrameCount } from '../src/studio/frames'
+import { FRAME_FORMAT, FrameCache, frameIndexAfterDrag, frameSrc, frameSrcFor, emoteSound, playAhead, playback, playsItself, soundTime, spinFrameCount } from '../src/studio/frames'
 
 describe('frameIndexAfterDrag', () => {
   it('moves one frame per 20 px', () => {
@@ -101,5 +101,25 @@ describe('emote playback', () => {
     expect(playAhead(34, 36, 1, 3)).toEqual([35, 0, 1])
     expect(playAhead(118, 120, 2, 3)).toEqual([0, 2, 4])
     expect(playAhead(0, 1, 1, 3)).toEqual([])
+  })
+})
+
+describe('emote sound', () => {
+  const withSound = (kind: string, sound: string | null) => ({
+    design: { kind }, pieces: [{ category: kind === 'emote' ? 'emote' : 'hat', revision: { sound } }],
+  }) as any
+  it("plays an emote design's own sound with its emote views only", () => {
+    const d = withSound('emote', 'https://api.virvi.io/api/studio/piece-sounds/t/fart.ogg')
+    expect(emoteSound(d, 'play-male-default-own-front')).toBe('https://api.virvi.io/api/studio/piece-sounds/t/fart.ogg')
+    expect(emoteSound(d, 'walk-male-default-own')).toBe('https://api.virvi.io/api/studio/piece-sounds/t/fart.ogg')
+    expect(emoteSound(d, 'emote-male-default')).toBeNull()
+    expect(emoteSound(withSound('emote', null), 'play-male-default-own-front')).toBeNull()
+    expect(emoteSound(withSound('wearable', 'x'), 'walk-male-default-dance')).toBeNull()
+    expect(emoteSound(null, 'play-male-default-own-front')).toBeNull()
+  })
+  it('starts the sound where the frames are', () => {
+    expect(soundTime(18, 12)).toBe(1.5)
+    expect(soundTime(48, 24)).toBe(2)
+    expect(soundTime(6, null)).toBe(0.5)
   })
 })

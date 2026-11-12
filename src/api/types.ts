@@ -66,7 +66,8 @@ export type Piece = {
   id: string
   category: string
   name: string
-  revision: { number: number; changeKind: string; checker: Checker; createdAt: string } | null
+  /** `sound`: an emote's sound, a signed link (the server's piece-sounds), when it has one. */
+  revision: { number: number; changeKind: string; checker: Checker; createdAt: string; sound?: string | null } | null
   renders: Record<string, View>
   finalized: FinalizedRevision[]
 }

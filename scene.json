@@ -5,7 +5,9 @@
     "navmapThumbnail": "images/scene-thumbnail.jpg"
   },
   "scene": {
-    "parcels": ["0,0"],
+    "parcels": [
+      "0,0"
+    ],
     "base": "0,0"
   },
   "main": "bin/index.js",
@@ -18,11 +20,28 @@
     {
       "name": "spawn1",
       "default": true,
-      "position": { "x": 8, "y": 0, "z": 1 },
-      "cameraTarget": { "x": 8, "y": 1.5, "z": 8 }
+      "position": {
+        "x": 8,
+        "y": 0,
+        "z": 1
+      },
+      "cameraTarget": {
+        "x": 8,
+        "y": 1.5,
+        "z": 8
+      }
     }
   ],
   "creator": "",
-  "contact": { "name": "", "email": "" },
-  "tags": []
+  "contact": {
+    "name": "",
+    "email": ""
+  },
+  "tags": [],
+  "requiredPermissions": [
+    "ALLOW_MEDIA_HOSTNAMES"
+  ],
+  "allowedMediaHostnames": [
+    "api.virvi.io"
+  ]
 }

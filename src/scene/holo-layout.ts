@@ -18,8 +18,10 @@ const sideX = LEFT_ARROW.x - ARROW.w / 2 - GAP - SIDE_W / 2
 const side = (y: number): Rect => ({ x: sideX, y, w: SIDE_W, h: SIDE_H })
 export const FINE = side(0.24)
 export const CLIP = side(0.02)
-/** Pause or play an emote view, between the checks and Finalize. */
-export const PLAY = side(-0.19)
+/** Pause or play an emote view, and its sound on or off, side by side between the checks and Finalize. */
+const HALF_W = (SIDE_W - GAP) / 2
+export const PLAY: Rect = { x: sideX - (SIDE_W - HALF_W) / 2, y: -0.19, w: HALF_W, h: SIDE_H }
+export const SOUND: Rect = { x: sideX + (SIDE_W - HALF_W) / 2, y: -0.19, w: HALF_W, h: SIDE_H }
 export const FINALIZE = side(-0.4)
 export const DOWNLOAD = side(-0.62)
 export const WALL_TOGGLE = side(-0.84)
