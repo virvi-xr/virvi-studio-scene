@@ -2,9 +2,13 @@ import { describe, it, expect } from 'vitest'
 import { readConfig } from '../src/config'
 import { dashboardOriginFor } from '../src/lib/urls'
 
-const DEFAULTS = { apiUrl: 'https://virvi.io', webOrigin: 'https://virvi.io' }
+const DEFAULTS = { apiUrl: 'https://virvi.io', webOrigin: 'https://virvi.io', facing: 'south' }
 
 describe('readConfig', () => {
+  it('turns the studio north only when asked', () => {
+    expect(readConfig({ metadata: JSON.stringify({ virvi: { facing: 'north' } }) }).facing).toBe('north')
+    expect(readConfig({ metadata: JSON.stringify({ virvi: { facing: 'east' } }) }).facing).toBe('south')
+  })
   it('defaults with no metadata', () => {
     expect(readConfig(null)).toEqual(DEFAULTS)
     expect(readConfig({})).toEqual(DEFAULTS)
@@ -12,7 +16,7 @@ describe('readConfig', () => {
   })
   it('reads virvi.apiUrl and derives the web origin', () => {
     const metadata = JSON.stringify({ virvi: { apiUrl: 'http://localhost:3001' } })
-    expect(readConfig({ metadata })).toEqual({ apiUrl: 'http://localhost:3001', webOrigin: 'http://localhost:3000' })
+    expect(readConfig({ metadata })).toEqual({ apiUrl: 'http://localhost:3001', webOrigin: 'http://localhost:3000', facing: 'south' })
   })
   it('strips trailing slashes from apiUrl', () => {
     expect(readConfig({ metadata: JSON.stringify({ virvi: { apiUrl: 'https://virvi.io/' } }) })).toEqual(DEFAULTS)
@@ -20,7 +24,7 @@ describe('readConfig', () => {
   })
   it('takes an explicit virvi.webOrigin over the derived one (local development)', () => {
     const meta = JSON.stringify({ virvi: { apiUrl: 'http://localhost:3010', webOrigin: 'http://localhost:3002/' } })
-    expect(readConfig({ metadata: meta })).toEqual({ apiUrl: 'http://localhost:3010', webOrigin: 'http://localhost:3002' })
+    expect(readConfig({ metadata: meta })).toEqual({ apiUrl: 'http://localhost:3010', webOrigin: 'http://localhost:3002', facing: 'south' })
   })
   it('ignores a webOrigin that is not http(s)', () => {
     const meta = JSON.stringify({ virvi: { apiUrl: 'https://virvi.io', webOrigin: 'javascript:alert(1)' } })

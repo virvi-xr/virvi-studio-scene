@@ -13,6 +13,12 @@ export const SPAWN: Vec3 = { x: 8, y: 0, z: 1 }
  */
 export const STUDIO = { src: 'models/virvi-studio.glb', position: { x: 8, y: 0, z: 8 } as Vec3 }
 
+/** Which way the studio's entrance faces. The layout below is written facing south (the entrance on the -Z side). */
+export type Facing = 'south' | 'north'
+
+/** A world point in the layout's frame: facing north, the studio is turned 180° about the parcel's centre. */
+export const toLocal = (p: Vec3, facing: Facing): Vec3 => (facing === 'north' ? { x: 16 - p.x, y: p.y, z: 16 - p.z } : { x: p.x, y: p.y, z: p.z })
+
 /** The round lounge table in the middle of the studio; the hologram floats over it. */
 export const LOUNGE_TABLE = { position: { x: 8, y: 0, z: 8.15 } as Vec3, radius: 1.1, top: 0.6 }
 

@@ -13,6 +13,7 @@ import { trackPlayers, playersHere, meWallet } from './scene/players'
 import { InviteNotices } from './studio/people'
 import { LOST_LINE, updateLines } from './studio/roles'
 import { createVirvi } from './scene/virvi'
+import { setFacing } from './scene/root'
 import { createWall } from './scene/wall'
 import { createHologram } from './scene/hologram'
 import { Director } from './studio/director'
@@ -47,6 +48,7 @@ export async function main() {
   try {
     const info = await getSceneInformation({})
     config = readConfig({ metadata: info?.metadataJson })
+    setFacing(config.facing)
   } catch {
     console.error('Virvi Design Studio: no scene information, using the defaults')
   }

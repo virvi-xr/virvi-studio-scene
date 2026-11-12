@@ -7,6 +7,7 @@ import type { WallEntry } from '../api/types'
 import { frameSrc } from '../studio/frames'
 import { EMPTY_WALL_TEXT, RETRY_MS, WALL_LIMIT, WallRotation, slotAssign, wallLabel, wallSpinFrame } from '../studio/wall'
 import { COLORS, WALL_FRAME_SIZE, WALL_FRAMES } from './positions'
+import { ROOT } from './root'
 
 export type WallDeps = {
   client: Pick<StudioClient, 'wall'>
@@ -35,13 +36,13 @@ export function createWall(panels: Entity[], deps: WallDeps) {
 
   const labels = WALL_FRAMES.map((c) => {
     const e = engine.addEntity()
-    Transform.create(e, { position: Vector3.create(c.x, c.y - LABEL_DROP, c.z - 0.08) })
+    Transform.create(e, { parent: ROOT, position: Vector3.create(c.x, c.y - LABEL_DROP, c.z - 0.08) })
     TextShape.create(e, { text: '', fontSize: 1.3, width: WALL_FRAME_SIZE, textColor: Color4.fromHexString(COLORS.ink) })
     return e
   })
   const empty = engine.addEntity()
   // Inside the panel a lone entry would take, wrapped to its width (between panels it ran over the frames)
-  Transform.create(empty, { position: Vector3.create(WALL_FRAMES[MIDDLE].x, WALL_FRAMES[MIDDLE].y, WALL_FRAMES[MIDDLE].z - 0.1) })
+  Transform.create(empty, { parent: ROOT, position: Vector3.create(WALL_FRAMES[MIDDLE].x, WALL_FRAMES[MIDDLE].y, WALL_FRAMES[MIDDLE].z - 0.1) })
   TextShape.create(empty, {
     text: '', fontSize: 2.2, width: WALL_FRAME_SIZE * 0.8, height: WALL_FRAME_SIZE * 0.8, textWrapping: true,
     textAlign: TextAlignMode.TAM_MIDDLE_CENTER, textColor: Color4.fromHexString(COLORS.title),

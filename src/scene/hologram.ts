@@ -14,6 +14,7 @@ import type { LoopState } from '../studio/loop'
 import { freshWallEntry, wallLabel, wallTakeoverEnds, type TakeoverAt } from '../studio/wall'
 import { checkUi, viewChoices, ViewAsks, viewStatus, type ViewChoice } from '../studio/views'
 import { worldButton, type WorldButton } from './buttons'
+import { ROOT } from './root'
 import { BACK, CLIP, FINE, LEFT_ARROW, MARKET, RIGHT_ARROW, type Rect } from './holo-layout'
 import { createFinalize, type FinalizeDeps } from './finalize'
 import { HOLOGRAM } from './positions'
@@ -41,7 +42,7 @@ const FAILED = 'That view didn’t render. Pick it again to try again.'
 export function createHologram(plane: Entity, deps: HologramDeps) {
   // Buttons hang off a rig with the plane's position and turn, but not its scale
   const rig = engine.addEntity()
-  Transform.create(rig, { position: Vector3.create(HOLOGRAM.position.x, HOLOGRAM.position.y, HOLOGRAM.position.z), rotation: Quaternion.fromEulerDegrees(0, HOLOGRAM.rotationY, 0) })
+  Transform.create(rig, { parent: ROOT, position: Vector3.create(HOLOGRAM.position.x, HOLOGRAM.position.y, HOLOGRAM.position.z), rotation: Quaternion.fromEulerDegrees(0, HOLOGRAM.rotationY, 0) })
   MeshRenderer.setPlane(plane, [0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0])
   MeshCollider.setPlane(plane, ColliderLayer.CL_POINTER)
   const half = HOLOGRAM.size / 2

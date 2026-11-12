@@ -73,3 +73,12 @@ describe('layout positions', () => {
     }
   })
 })
+
+describe('facing north', () => {
+  it('turns the studio about the parcel centre: the spawn goes to the north edge, the centre stays put', () => {
+    expect(P.toLocal({ x: 8, y: 0, z: 15 }, 'north')).toEqual({ x: 8, y: 0, z: 1 })
+    expect(P.toLocal({ x: 3, y: 2, z: 4 }, 'north')).toEqual({ x: 13, y: 2, z: 12 })
+    expect(P.toLocal({ x: 8, y: 1, z: 8 }, 'north')).toEqual({ x: 8, y: 1, z: 8 })
+    expect(P.toLocal({ x: 3, y: 2, z: 4 }, 'south')).toEqual({ x: 3, y: 2, z: 4 })
+  })
+})

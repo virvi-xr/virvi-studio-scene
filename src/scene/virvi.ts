@@ -11,6 +11,7 @@ import { SPEECH_MS, SpeechHold } from '../studio/speech'
 import { cut, plateSize } from '../studio/chat'
 import { animatorStates, ONCE_MS, presentYaw, revealTarget, shownPose, yawTowards } from './animation'
 import { HOLOGRAM, VIRVI_SPOT, type Vec3 } from './positions'
+import { localOf } from './root'
 
 const SPEECH_WRAP = 1.8 // metres
 
@@ -131,7 +132,8 @@ export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
     nearCheck += dt
     if (nearCheck >= 1) {
       nearCheck = 0
-      const player = Transform.getOrNull(engine.PlayerEntity)?.position
+      const seen = Transform.getOrNull(engine.PlayerEntity)?.position
+      const player = seen ? localOf(seen) : undefined
       const me = Transform.get(entity).position
       const isNear = !!player && Vector3.distance(player, me) < NEAR_M
       if (isNear && !near) onInteract() // on walking up, not every second while standing there
@@ -152,7 +154,8 @@ export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
       if (line) say(line)
       wanted = { pose: d.mood.pose, face: d.mood.face }
       if (d.reveal) {
-        const player = Transform.getOrNull(engine.PlayerEntity)?.position
+        const seen = Transform.getOrNull(engine.PlayerEntity)?.position
+      const player = seen ? localOf(seen) : undefined
         if (player) return moveTo(revealTarget(player, Transform.get(entity).position), RUN_MS, 'reveal')
         wanted = { pose: 'point', face: 'proud' }
       }
