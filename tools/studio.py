@@ -38,7 +38,8 @@ BOXED = ("Door_Left_", "Door_Right_", "Entry_portal_", "Entry_inset_welcome_mat"
 KEEP_DETAIL = ("Door_Left_glass", "Door_Right_glass")
 SIMPLIFY = {"ENTRY_sign": 0.35}  # name prefix -> decimate ratio
 
-# Invisible colliders, in source x/y with heights above the floor: (name, centre x, centre y, size x, size y, height)
+# Invisible colliders, in source x/y with heights above the floor: (name, centre x, centre y, size x, size y, height[,
+# bottom]); without a bottom they stand on the floor
 COLLIDERS = [
     ("wall_west", -7.75, 0, 0.3, 15.9, 6.6),
     ("wall_east", 7.75, 0, 0.3, 15.9, 6.6),
@@ -47,6 +48,8 @@ COLLIDERS = [
     ("front_east", 4.68, -7.6, 6.45, 0.45, 6.6),
     ("door_west", -1.355, -6.75, 0.22, 1.42, 3.2),  # the door leaves, standing open inward along the doorway's sides
     ("door_east", 1.355, -6.75, 0.22, 1.42, 3.2),
+    ("front_lintel", 0, -7.6, 2.95, 0.45, 3.2, 3.4),  # above the doorway, up to the sign
+    ("roof", 0, 0, 16.0, 16.0, 0.35, 6.6),            # the parapet roof: you can stand on it, not fall in
     ("reception", -5.25, -4.25, 3.45, 1.15, 1.03),
     ("lounge_table", 0, 0.15, 2.1, 2.1, 0.6),
     ("pouf_1", -2.1, 1.2, 1.0, 1.0, 0.53),
@@ -88,6 +91,27 @@ for o in meshes:
             o.data.transform(Matrix.Translation((2 * (SEAT_X - cx), 0, 0)))
 for o in [o for o in bpy.data.objects if o.type == "EMPTY"]:
     bpy.data.objects.remove(o, do_unlink=True)
+
+
+def move_verts(prefix, pick, move):
+    """World-space vertex edit on the objects whose name starts with `prefix`."""
+    for o in meshes:
+        if not o.name.startswith(prefix):
+            continue
+        mw, inv = o.matrix_world, o.matrix_world.inverted()
+        for v in o.data.vertices:
+            w = mw @ v.co
+            if pick(w):
+                v.co = inv @ move(w)
+
+
+# The front sign's fascia and the ceiling soffit shared a front face (y -7.85, z 6.76 to 6.82), which flickers in the
+# engine as stripes along the top of the sign. The soffit's front edge goes back behind the fascia (whose back is at
+# y -7.53), and the fascia rises to just under the parapet (6.89) so no gap shows above it.
+move_verts("03_Ceiling_soffit", lambda w: w.y < -7.5, lambda w: Vector((w.x, -7.5, w.z)))
+move_verts("05_Front_fascia_logo_header", lambda w: w.z > 6.8, lambda w: Vector((w.x, w.y, 6.885)))
+# The front corner piers stopped at 6.85, leaving a sliver of black fascia above them: they meet the parapet too
+move_verts("06_Front_", lambda w: w.z > 6.8, lambda w: Vector((w.x, w.y, 6.885)))
 
 
 def box_mesh(name, corners):
@@ -276,11 +300,12 @@ for p in studio.data.polygons:
 
 # ----------------------------------------------------------------- colliders
 colliders = []
-for name, x, y, sx, sy, h in COLLIDERS:
+for name, x, y, sx, sy, h, *bottom in COLLIDERS:
+    z0 = bottom[0] if bottom else 0.0
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     bmesh.ops.scale(bm, vec=Vector((sx, sy, h)), verts=bm.verts)
-    bmesh.ops.translate(bm, vec=Vector((x, y, h / 2)), verts=bm.verts)
+    bmesh.ops.translate(bm, vec=Vector((x, y, z0 + h / 2)), verts=bm.verts)
     me = bpy.data.meshes.new(f"{name}_collider")
     bm.to_mesh(me)
     bm.free()

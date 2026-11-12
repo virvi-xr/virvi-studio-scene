@@ -47,15 +47,22 @@ describe('virvi-studio.glb (tools/studio.py)', () => {
   })
   it('has colliders for the walls and furniture', () => {
     const names = gltf.nodes.map((n) => n.name)
-    for (const c of ['wall_west', 'wall_east', 'wall_back', 'front_west', 'front_east', 'door_west', 'door_east', 'reception', 'lounge_table', 'workbench', 'bench'])
+    for (const c of ['wall_west', 'wall_east', 'wall_back', 'front_west', 'front_east', 'door_west', 'door_east', 'reception', 'lounge_table', 'workbench', 'bench', 'roof', 'front_lintel'])
       expect(names).toContain(`${c}_collider`)
   })
   it('leaves the doorway open between the open door leaves: no collider between x 6.8 and 9.2 at the front', () => {
     for (const n of gltf.nodes.filter((n) => n.name?.endsWith('_collider'))) {
       const b = sceneBox(n.name!)
-      const blocks = b.minX < 9.2 && b.maxX > 6.8 && b.minZ < 2
+      const blocks = b.minX < 9.2 && b.maxX > 6.8 && b.minZ < 2 && b.minY < 2.5 // walking height: the lintel and roof are above it
       expect(blocks, n.name).toBe(false)
     }
+  })
+  it('closes the roof over the whole building, above head height', () => {
+    const roof = sceneBox('roof_collider')
+    expect(roof.minY).toBeGreaterThan(6)
+    expect(roof.maxX - roof.minX).toBeGreaterThan(15.5)
+    expect(roof.maxZ - roof.minZ).toBeGreaterThan(15.5)
+    expect(sceneBox('front_lintel_collider').minY).toBeGreaterThan(3)
   })
   it('puts the entrance at the front (scene -Z) and the gallery wall at the back', () => {
     expect(sceneBox('front_west_collider').maxZ).toBeLessThan(1)
