@@ -1,5 +1,5 @@
-// The hologram: one plane showing the server's render frames, spun by arrows or a drag, with world buttons beside it
-// for the views, the pieces and the emote checks. Each visitor's scene draws only their own. Logic lives in
+// The hologram: one plane showing the server's render frames, spun by arrows or a drag (an emote view plays by itself
+// until paused), with world buttons beside it for the views, the pieces and the emote checks. Each visitor's scene draws only their own. Logic lives in
 // studio/views.ts and studio/frames.ts; this only wires.
 import { engine, Entity, InputAction, inputSystem, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, ColliderLayer, PointerEvents, pointerEventsSystem, PrimaryPointerInfo, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
@@ -9,13 +9,13 @@ import type { WallEntry } from '../api/types'
 import { actionRefusal, holoControls } from '../studio/roles'
 import { isViewerRefusal } from '../studio/people'
 import { plateSize } from '../studio/chat'
-import { FrameCache, frameIndexAfterDrag, frameSrc, spinFrameCount } from '../studio/frames'
+import { FrameCache, frameIndexAfterDrag, frameSrc, playAhead, playback, playsItself, spinFrameCount } from '../studio/frames'
 import type { LoopState } from '../studio/loop'
 import { freshWallEntry, wallLabel, wallTakeoverEnds, type TakeoverAt } from '../studio/wall'
 import { checkUi, viewChoices, ViewAsks, viewStatus, type ViewChoice } from '../studio/views'
 import { worldButton, type WorldButton } from './buttons'
 import { ROOT } from './root'
-import { BACK, CLIP, FINE, LEFT_ARROW, MARKET, RIGHT_ARROW, type Rect } from './holo-layout'
+import { BACK, CLIP, FINE, LEFT_ARROW, MARKET, PLAY, RIGHT_ARROW, type Rect } from './holo-layout'
 import { createFinalize, type FinalizeDeps } from './finalize'
 import { HOLOGRAM } from './positions'
 
@@ -87,6 +87,8 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
   let wallEntry: WallEntry | null = null // a wall entry has the plane, until the visitor goes back
   let wallShownId: string | null = null // the entry whose frames are in `urls`: a refresh of the same entry keeps the frame
   let wallAt: TakeoverAt = { designId: null, stage: '' }
+  let paused = false // an emote view stopped by the visitor (Pause, the arrows or a drag), until Play or another view
+  let playClock = 0
 
   const ctl = () => holoControls(state?.detail?.role ?? null)
   // A viewer can't ask for renders: they see the views that are already ready (and the website link)
@@ -136,6 +138,7 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     }
     picked = choice.key
     frame = 0
+    paused = false
     retry = choice.key // a failed view is asked for again when picked
     redraw()
   }
@@ -170,8 +173,10 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
   let holding = 0
   let held = 0
   const step = (dir: number) => { frame = urls.length ? (frame + dir + urls.length) % urls.length : 0; showFrame() }
-  const left = worldButton(rig, at(LEFT_ARROW), LEFT_ARROW, () => { holding = -1; held = 0; step(-1) }, () => { holding = 0 })
-  const right = worldButton(rig, at(RIGHT_ARROW), RIGHT_ARROW, () => { holding = 1; held = 0; step(1) }, () => { holding = 0 })
+  /** The visitor took over an emote view's frames: it stops playing, so the frame they chose stays. */
+  const takeOver = () => { if (animating() && !paused) { paused = true; redraw() } }
+  const left = worldButton(rig, at(LEFT_ARROW), LEFT_ARROW, () => { takeOver(); holding = -1; held = 0; step(-1) }, () => { holding = 0 })
+  const right = worldButton(rig, at(RIGHT_ARROW), RIGHT_ARROW, () => { takeOver(); holding = 1; held = 0; step(1) }, () => { holding = 0 })
   left.set('<')
   right.set('>')
 
@@ -182,6 +187,7 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
       const p = state?.detail?.pieces[i]
       if (p) { wallEntry = null; category = p.category; picked = null; note = null; redraw() }
     }))
+  const playButton = worldButton(rig, at(PLAY), PLAY, () => { paused = !paused; playClock = 0; redraw() })
   const fineButton = worldButton(rig, at(FINE), FINE, () => void check(true))
   const clipButton = worldButton(rig, at(CLIP), CLIP, () => void check(false))
   // A wall entry's buttons take the right-hand column (its view buttons are hidden then): below the hologram is the lounge table
@@ -198,6 +204,7 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
   let dragFrom = 0
   let lastYaw: number | null = null
   pointerEventsSystem.onPointerDown({ entity: plane, opts: { button: InputAction.IA_POINTER, hoverText: 'Drag to spin', maxDistance: 12 } }, () => {
+    takeOver()
     dragging = true
     dragPx = 0
     dragFrom = frame
@@ -226,12 +233,33 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     }
   })
 
+  /** The emote view on the plane, when it is one that plays by itself (not a wall entry's spin). */
+  function animating(): { stride: number; interval: number } | null {
+    const c = wallEntry ? null : current()
+    if (!c || !playsItself(c.key) || urls.length < 2) return null
+    return playback(state?.detail?.set.views[c.key]?.fps)
+  }
+
+  // An emote view plays at the render's own speed, a frame (or every few) at a time
+  engine.addSystem((dt) => {
+    const play = paused || dragging || holding !== 0 ? null : animating()
+    if (!play) { playClock = 0; return }
+    playClock += dt
+    if (playClock < play.interval) return
+    playClock = Math.min(playClock - play.interval, play.interval) // a slow frame doesn't make it race to catch up
+    frame = (frame + play.stride) % urls.length
+    showFrame()
+  })
+
   let prefetchClock = 0
   engine.addSystem((dt) => {
     prefetchClock += dt
     if (prefetchClock < 0.25 || urls.length < 2) return
     prefetchClock = 0
-    cache.take(frame, urls.length, PREFETCH_SLOTS).forEach((i, slot) => texture(prefetch[slot], frameSrc(urls[i]), 1))
+    // Playing: the frames coming up next; otherwise the ones either side, for a spin
+    const play = paused ? null : animating()
+    const next = play ? playAhead(frame, urls.length, play.stride, PREFETCH_SLOTS) : cache.take(frame, urls.length, PREFETCH_SLOTS)
+    next.forEach((i, slot) => texture(prefetch[slot], frameSrc(urls[i]), 1))
   })
 
   function texture(e: Entity, src: string | null, brightness: number) {
@@ -261,6 +289,7 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     viewButtons.forEach((b) => b.show(false))
     fineButton.show(false)
     clipButton.show(false)
+    playButton.show(false)
     finalize.hide()
     if (e.frames.join('|') !== urls.join('|')) {
       urls = e.frames
@@ -271,6 +300,7 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     wallShownId = e.designId
     left.show(urls.length > 1)
     right.show(urls.length > 1)
+    spinHint(urls.length > 1)
     backButton.show(true)
     marketButton.show(!!e.marketplaceUrl)
     dim = false
@@ -326,6 +356,9 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     }
     left.show(urls.length > 1)
     right.show(urls.length > 1)
+    const plays = !!animating()
+    playButton.show(plays)
+    if (plays) playButton.set(paused ? 'Play' : 'Pause', paused ? 'idle' : 'on')
 
     const ui = checks()
     fineButton.show(!!ui && !ui.fixing && ctl().clipping)
@@ -346,17 +379,20 @@ export function createHologram(plane: Entity, deps: HologramDeps) {
     }
     const centreText = building && urls.length === 0 ? BUILDING : ''
     if (TextShape.get(centre).text !== centreText) TextShape.getMutable(centre).text = centreText
-    spinHint(urls.length > 1)
+    spinHint(urls.length > 1, plays)
   }
 
   // "Drag to spin" only when there are frames to spin
   let hinted = true
-  function spinHint(on: boolean) {
-    if (on === hinted) return
+  let hintText = 'Drag to spin'
+  function spinHint(on: boolean, scrub = false) {
+    const text = !on ? '' : scrub ? 'Drag to scrub' : 'Drag to spin'
+    if (on === hinted && text === hintText) return
     hinted = on
+    hintText = text
     const pe = PointerEvents.getMutableOrNull(plane)
     const info = pe?.pointerEvents[0]?.eventInfo
-    if (info) { info.hoverText = on ? 'Drag to spin' : ''; info.showFeedback = on }
+    if (info) { info.hoverText = text; info.showFeedback = on }
   }
 
   return {

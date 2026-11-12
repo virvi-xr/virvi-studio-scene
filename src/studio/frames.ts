@@ -62,3 +62,25 @@ export class FrameCache {
     return out
   }
 }
+
+/** The fastest the hologram swaps frames by itself: each new frame is a texture to load. */
+export const PLAY_MAX_FPS = 12
+/** Without a rate from the server, a play view's (the worker renders those at 12). */
+export const PLAY_DEFAULT_FPS = 12
+
+/** An emote view (a walk-around or a play view): it plays by itself rather than waiting to be spun. */
+export const playsItself = (viewKey: string): boolean => viewKey.startsWith('walk-') || viewKey.startsWith('play-')
+
+/**
+ * How an emote view plays back: every `stride`-th frame, `interval` seconds apart, so it keeps the render's real speed
+ * without swapping textures more than PLAY_MAX_FPS times a second.
+ */
+export function playback(fps: number | null | undefined): { stride: number; interval: number } {
+  const rate = fps && fps > 0 ? fps : PLAY_DEFAULT_FPS
+  const stride = Math.max(1, Math.round(rate / PLAY_MAX_FPS))
+  return { stride, interval: stride / rate }
+}
+
+/** The frames to load next while playing: the next `n` it will show, in order. */
+export const playAhead = (current: number, frames: number, stride: number, n: number): number[] =>
+  frames <= 1 ? [] : Array.from({ length: n }, (_, k) => mod(current + (k + 1) * stride, frames)).filter((i, k, a) => i !== current && a.indexOf(i) === k)

@@ -48,12 +48,13 @@ describe('viewChoices: a wearable design with more than one piece', () => {
 
 describe('viewChoices: an emote design', () => {
   const c = viewChoices(detail('emote', [piece('emote')]), 'emote')
-  it('its own emote by renders (no orbit), plus the set view with emote null', () => {
-    expect(keys(c)).toEqual(['emote-male-default', 'walk-male-default-own'])
-    expect(c[0].request).toEqual({ route: 'renders', body: { category: 'emote', bodyShape: 'male', outfit: 'default', emote: null } })
-    expect(c[1].request).toEqual({ route: 'set-renders', body: { bodyShape: 'male', outfit: 'default', emote: null } })
-    expect(c[1].check).toEqual({ emote: 'own', bodyShape: 'male', outfit: 'default' })
-    expect(c.some((v) => v.key.startsWith('orbit'))).toBe(false)
+  it('plays its own emote from the front, side and back, then all around: set views, each checkable', () => {
+    expect(keys(c)).toEqual(['play-male-default-own-front', 'play-male-default-own-side', 'play-male-default-own-back', 'walk-male-default-own'])
+    expect(c.map((v) => v.label)).toEqual(['Front', 'Side', 'Back', 'All around'])
+    expect(c[2].request).toEqual({ route: 'set-renders', body: { bodyShape: 'male', outfit: 'default', emote: null, angle: 'back' } })
+    expect(c[3].request).toEqual({ route: 'set-renders', body: { bodyShape: 'male', outfit: 'default', emote: null } })
+    for (const v of c) expect(v.check).toEqual({ emote: 'own', bodyShape: 'male', outfit: 'default' })
+    expect(c.some((v) => v.key.startsWith('orbit') || v.key.startsWith('emote-'))).toBe(false)
   })
 })
 
@@ -105,7 +106,7 @@ describe('viewStatus', () => {
     const d = detail('emote', [piece('emote')], {
       'walk-male-default-own': { status: 'ready', frames: 48, fps: 24, renderedAt: 't' },
     })
-    const set = viewChoices(d, 'emote')[1]
+    const set = viewChoices(d, 'emote')[3]
     expect(viewStatus(d, set, 'emote')).toEqual({ state: 'fetch_urls', id: 'r1/walk-male-default-own/t' })
     const queued = detail('emote', [piece('emote')], { 'walk-male-default-own': { status: 'queued', frames: 0, fps: null, renderedAt: '' } })
     expect(viewStatus(queued, set, 'emote')).toEqual({ state: 'rendering' })

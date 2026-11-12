@@ -11,13 +11,15 @@ export const ARROW = { w: 0.2, h: 0.3 }
 export const LEFT_ARROW: Rect = { x: -half - 0.17, y: 0, ...ARROW }
 export const RIGHT_ARROW: Rect = { x: half + 0.17, y: 0, ...ARROW }
 
-/** The left column: the clipping check, then Finalize, Download and the wall toggle. Clear of the ◀ arrow. */
+/** The left column: the clipping check, pause/play, then Finalize, Download and the wall toggle. Clear of the ◀ arrow. */
 const SIDE_W = 1.1
 const SIDE_H = 0.18
 const sideX = LEFT_ARROW.x - ARROW.w / 2 - GAP - SIDE_W / 2
 const side = (y: number): Rect => ({ x: sideX, y, w: SIDE_W, h: SIDE_H })
 export const FINE = side(0.24)
 export const CLIP = side(0.02)
+/** Pause or play an emote view, between the checks and Finalize. */
+export const PLAY = side(-0.19)
 export const FINALIZE = side(-0.4)
 export const DOWNLOAD = side(-0.62)
 export const WALL_TOGGLE = side(-0.84)

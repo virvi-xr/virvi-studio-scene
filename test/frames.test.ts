@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { FRAME_FORMAT, FrameCache, frameIndexAfterDrag, frameSrc, frameSrcFor, spinFrameCount } from '../src/studio/frames'
+import { FRAME_FORMAT, FrameCache, frameIndexAfterDrag, frameSrc, frameSrcFor, playAhead, playback, playsItself, spinFrameCount } from '../src/studio/frames'
 
 describe('frameIndexAfterDrag', () => {
   it('moves one frame per 20 px', () => {
@@ -81,5 +81,25 @@ describe('FrameCache', () => {
     expect(c.take(0, 36, 2)).toEqual([2, 34])
     c.reset('b')
     expect(c.take(0, 36, 2)).toEqual([1, 35])
+  })
+})
+
+describe('emote playback', () => {
+  it('plays walk-arounds and play views by themselves, not spins or orbits', () => {
+    expect(playsItself('play-male-default-own-back')).toBe(true)
+    expect(playsItself('walk-male-default-dance')).toBe(true)
+    expect(playsItself('spin-male-default')).toBe(false)
+    expect(playsItself('orbit-male')).toBe(false)
+  })
+  it('keeps the real speed, at most 12 new frames a second', () => {
+    expect(playback(12)).toEqual({ stride: 1, interval: 1 / 12 })
+    expect(playback(24)).toEqual({ stride: 2, interval: 2 / 24 })
+    expect(playback(7.2)).toEqual({ stride: 1, interval: 1 / 7.2 })
+    expect(playback(null)).toEqual({ stride: 1, interval: 1 / 12 })
+  })
+  it('loads the frames it will show next, wrapping round', () => {
+    expect(playAhead(34, 36, 1, 3)).toEqual([35, 0, 1])
+    expect(playAhead(118, 120, 2, 3)).toEqual([0, 2, 4])
+    expect(playAhead(0, 1, 1, 3)).toEqual([])
   })
 })

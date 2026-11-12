@@ -6,7 +6,7 @@ const plane: L.Rect = { x: 0, y: 0, w: HOLOGRAM.size, h: HOLOGRAM.size }
 
 describe('hologram buttons', () => {
   it('keep clear of each other, the arrows and the plane when shown together', () => {
-    const own = [L.LEFT_ARROW, L.RIGHT_ARROW, L.FINE, L.CLIP, L.FINALIZE, L.DOWNLOAD, L.WALL_TOGGLE]
+    const own = [L.LEFT_ARROW, L.RIGHT_ARROW, L.FINE, L.CLIP, L.PLAY, L.FINALIZE, L.DOWNLOAD, L.WALL_TOGGLE]
     const entry = [L.LEFT_ARROW, L.RIGHT_ARROW, L.BACK, L.MARKET]
     for (const set of [own, entry]) {
       set.forEach((a, i) => set.slice(i + 1).forEach((b) => expect(L.overlaps(a, b), JSON.stringify([a, b])).toBe(false)))

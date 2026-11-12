@@ -15,6 +15,8 @@ export type ViewChoice = {
 
 export const BASE_EMOTES = ['idle', 'wave', 'dance', 'clap', 'walk', 'run', 'jump'] as const
 export const OWN_EMOTE = 'own'
+/** The sides an emote design's play views show it from (the server's EMOTE_ANGLES). */
+export const EMOTE_ANGLES = ['front', 'side', 'back'] as const
 
 const MALE = 'male' as const
 const DEFAULT = 'default' as const
@@ -32,12 +34,19 @@ export function viewChoices(detail: DesignDetail, pieceCategory: string): ViewCh
   }
 
   if (kind === 'emote') {
+    // Played on the hologram rather than scrubbed: from the front, the side and the back (the camera still), then all
+    // the way round. Each can be checked for clipping: they are the same emote on the same body.
+    const check: ViewCheck = { emote: OWN_EMOTE, bodyShape: MALE, outfit: DEFAULT }
     return [
-      { key: `emote-${MALE}-${DEFAULT}`, label: 'On avatar', request: { route: 'renders', body: { category: 'emote', bodyShape: MALE, outfit: DEFAULT, emote: null } } },
+      ...EMOTE_ANGLES.map((angle): ViewChoice => ({
+        key: `play-${MALE}-${DEFAULT}-${OWN_EMOTE}-${angle}`, label: title(angle),
+        request: { route: 'set-renders', body: { bodyShape: MALE, outfit: DEFAULT, emote: null, angle } },
+        check,
+      })),
       {
-        key: `walk-${MALE}-${DEFAULT}-${OWN_EMOTE}`, label: 'Your emote',
+        key: `walk-${MALE}-${DEFAULT}-${OWN_EMOTE}`, label: 'All around',
         request: { route: 'set-renders', body: { bodyShape: MALE, outfit: DEFAULT, emote: null } },
-        check: { emote: OWN_EMOTE, bodyShape: MALE, outfit: DEFAULT },
+        check,
       },
     ]
   }
