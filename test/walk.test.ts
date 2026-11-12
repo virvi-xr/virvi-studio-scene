@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { clearLine, findPath, FOLLOW_GAP, followGoal, free, inside, nearestStand, OBSTACLES, pathLength } from '../src/scene/walk'
+import { clearLine, findPath, FOLLOW_GAP, followGoal, free, inside, nearestSeat, nearestStand, OBSTACLES, pathLength, perched, perchPath, SEATS } from '../src/scene/walk'
 import { VIRVI_SPOT, LOUNGE_TABLE, type Vec3 } from '../src/scene/positions'
 
 const p = (x: number, z: number, y = 0): Vec3 => ({ x, y, z })
@@ -48,5 +48,27 @@ describe('walk', () => {
     const goal = followGoal(p(3, 10), p(8, 3.5))!
     expect(Math.hypot(goal.x - 3, goal.z - 10)).toBeCloseTo(FOLLOW_GAP, 5)
     expect(goal.z).toBeLessThan(10)
+  })
+})
+
+describe('working on a seat', () => {
+  it('picks the pouf nearest the player', () => {
+    expect(nearestSeat(p(4, 10))).toEqual(SEATS[0])
+    expect(nearestSeat(p(12, 10))).toEqual(SEATS[1])
+    expect(nearestSeat(p(8, 3.5))).toEqual(SEATS[2])
+  })
+  it('walks round to the pouf and hops up onto its middle', () => {
+    const from = p(8, 3.5)
+    const path = perchPath(from, SEATS[1])
+    const top = path[path.length - 1]
+    expect(top).toEqual(SEATS[1])
+    expect(perched(top)).toBe(true)
+    expect(walkable(from, path.slice(0, -1))).toBe(true)
+    expect(Math.hypot(path[path.length - 2].x - top.x, path[path.length - 2].z - top.z)).toBeLessThan(1.2) // hops from beside it
+  })
+  it('hops down to a free spot beside the pouf', () => {
+    const down = findPath(SEATS[2], nearestStand(SEATS[2]))
+    expect(down.length).toBeGreaterThan(0)
+    expect(down.every((q) => q.y === 0 && free(q.x, q.z))).toBe(true)
   })
 })

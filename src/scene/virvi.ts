@@ -13,7 +13,7 @@ import { cut, plateSize } from '../studio/chat'
 import { animatorStates, ONCE_MS, presentYaw, revealTarget, shownPose, yawTowards } from './animation'
 import { HOLOGRAM, VIRVI_SPOT, type Vec3 } from './positions'
 import { localOf } from './root'
-import { findPath, followGoal, inside, pathLength } from './walk'
+import { findPath, followGoal, inside, nearestSeat, nearestStand, pathLength, perched, perchPath } from './walk'
 
 const SPEECH_WRAP = 1.8 // metres
 
@@ -25,10 +25,12 @@ const RUN_OVER_M = 5
 const FOLLOW_EVERY_S = 0.3
 /** The player has moved this far from where Virvi was heading: head for where they are now. */
 const REPLAN_M = 1
-/** Asleep or sitting, Virvi stays where it is. */
-const STAYS: Pose[] = ['sleep', 'sit']
+/** Sitting (the studio paused), Virvi stays where it is. */
+const STAYS: Pose[] = ['sit']
+/** Thinking, building or dozing over a long build: Virvi works standing up on a seat near the player. */
+const WORKS: Pose[] = ['think', 'use_tech', 'sleep']
 
-type Moving = 'reveal' | 'follow' | null
+type Moving = 'reveal' | 'follow' | 'perch' | null
 
 export interface Virvi {
   apply(d: Direction): void
@@ -140,33 +142,47 @@ export function createVirvi(entity: Entity, onInteract: () => void): Virvi {
     while (left > 0 && route.length) {
       const next = route[0]
       const dx = next.x - t.position.x
+      const dy = next.y - t.position.y
       const dz = next.z - t.position.z
-      const d = Math.hypot(dx, dz)
-      if (d > 0.001) t.rotation = Quaternion.fromEulerDegrees(0, yawTowards(t.position, next), 0)
+      const flat = Math.hypot(dx, dz)
+      const d = Math.max(flat, Math.abs(dy)) // a hop up or down takes as long as its height, at least
+      if (flat > 0.001) t.rotation = Quaternion.fromEulerDegrees(0, yawTowards(t.position, next), 0)
       if (d <= left) {
-        t.position = Vector3.create(next.x, 0, next.z)
+        t.position = Vector3.create(next.x, next.y, next.z)
         left -= d
         route.shift()
       } else {
-        t.position = Vector3.create(t.position.x + (dx / d) * left, 0, t.position.z + (dz / d) * left)
+        const k = left / d
+        t.position = Vector3.create(t.position.x + dx * k, t.position.y + dy * k, t.position.z + dz * k)
         left = 0
       }
     }
     if (!route.length) arrived()
   }
 
+  /** Standing by: turn to keep the player in view, but not for every small step they take. */
+  function faceIfTurned(me: Vec3, player: Vec3) {
+    const want = yawTowards(me, player)
+    const now = Quaternion.toEulerAngles(Transform.get(entity).rotation).y
+    if (Math.abs(((want - now + 540) % 360) - 180) > 35) turnTo(want)
+  }
+
   /** Keep up with the player in the studio; back to the spot by the door when they leave it. */
   function follow() {
-    if (moving === 'reveal' || STAYS.includes(wanted.pose)) return
+    if (moving === 'reveal' || moving === 'perch' || STAYS.includes(wanted.pose)) return
     const me = Transform.get(entity).position
     const player = playerHere()
-    const goal = player && inside(player) ? followGoal(player, me) : Vector3.distance(me, home) > 0.3 ? home : null
+    if (WORKS.includes(wanted.pose)) {
+      // At work: up on the seat nearest the player (or nearest Virvi when they're outside), and stay there
+      if (!perched(me)) go(perchPath(me, nearestSeat(player && inside(player) ? player : me)), 'perch')
+      else if (!moving && player && inside(player)) faceIfTurned(me, player)
+      return
+    }
+    let goal = player && inside(player) ? followGoal(player, me) : Vector3.distance(me, home) > 0.3 ? home : null
+    if (!goal && perched(me)) goal = nearestStand(me) // the work is done: hop down
     if (!goal) {
-      if (!moving && player && inside(player) && wanted.pose !== 'point') {
-        // Standing by: turn to keep the player in view, but not for every small step they take
-        const want = yawTowards(me, player)
-        const now = Quaternion.toEulerAngles(Transform.get(entity).rotation).y
-        if (Math.abs(((want - now + 540) % 360) - 180) > 35) turnTo(want)
+      if (!moving && player && inside(player) && wanted.pose !== 'point' && !WORKS.includes(wanted.pose)) {
+        faceIfTurned(me, player)
       }
       return
     }

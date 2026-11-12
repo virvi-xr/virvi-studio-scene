@@ -166,3 +166,18 @@ export function followGoal(player: Vec3, me: Vec3): Vec3 | null {
 
 export const pathLength = (from: Vec3, path: Vec3[]): number =>
   path.reduce((sum, p, i) => sum + Math.hypot(p.x - (i ? path[i - 1] : from).x, p.z - (i ? path[i - 1] : from).z), 0)
+
+/** The poufs Virvi stands on while it works (tools/studio.py COLLIDERS pouf_1..3), and how high their tops are. */
+export const SEATS: Vec3[] = [{ x: 5.9, y: 0.53, z: 9.2 }, { x: 10.13, y: 0.53, z: 9.15 }, { x: 8, y: 0.53, z: 6.15 }]
+
+/** The seat closest to `p`: where the player can see Virvi working. */
+export const nearestSeat = (p: Vec3): Vec3 =>
+  SEATS.reduce((best, s) => (Math.hypot(s.x - p.x, s.z - p.z) < Math.hypot(best.x - p.x, best.z - p.z) ? s : best))
+
+/** The walk to a seat and the hop onto it: round the furniture to its side, then up onto its middle. */
+export function perchPath(from: Vec3, seat: Vec3): Vec3[] {
+  return [...findPath(from, seat), { x: seat.x, y: seat.y, z: seat.z }]
+}
+
+/** Virvi is up on a seat. */
+export const perched = (p: Vec3): boolean => p.y > 0.1
