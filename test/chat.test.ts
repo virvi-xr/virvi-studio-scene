@@ -15,11 +15,12 @@ describe('cut and messageText', () => {
     expect(cut('short', 600)).toBe('short')
     expect(cut('a'.repeat(600), 600)).toBe('a'.repeat(600))
   })
-  it('every message goes through plainText, flattened and cut to 280', () => {
-    expect(messageText(msg('agent', '**Bold** and `code`'))).toBe('Bold and code')
-    expect(messageText(msg('user', '# Agent Task: **Build** it'))).toBe('Agent Task: Build it')
+  it('every message shows its Markdown as rich text, cut to a short version', () => {
+    expect(messageText(msg('agent', '**Bold** and `code`'))).toBe('<b>Bold</b> and code')
+    expect(messageText(msg('user', '# Agent Task: **Build** it'))).toBe('<b>Agent Task: <b>Build</b> it</b>')
     expect(messageText(msg('agent', 'x'.repeat(900)))).toHaveLength(360)
-    expect(messageText(msg('user', 'line one\n\nline two'))).toBe('line one line two')
+    expect(messageText(msg('user', 'line one\n\nline two'))).toBe('line one\n\nline two')
+    expect(messageText(msg('agent', Array.from({ length: 10 }, (_, i) => `- item ${i}`).join('\n'))).split('\n')).toHaveLength(6)
   })
 })
 
@@ -155,7 +156,7 @@ describe('buttonWidth', () => {
 describe('opening a message', () => {
   it('keeps paragraphs in the full text and offers it only when there is more to show', () => {
     const long = msg('agent', `**Done.**\n\n${'word '.repeat(120)}`)
-    expect(fullText(long).startsWith('Done.\n\nword')).toBe(true)
+    expect(fullText(long).startsWith('<b>Done.</b>\n\nword')).toBe(true)
     expect(canExpand(long)).toBe(true)
     expect(canExpand(msg('agent', 'Short and sweet.'))).toBe(false)
     expect(fullText(msg('agent', 'x'.repeat(5000)))).toHaveLength(EXPANDED_CHARS)

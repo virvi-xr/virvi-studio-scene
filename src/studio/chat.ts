@@ -2,6 +2,7 @@
 import type { Message, PublicDesign, StudioKind, Usage } from '../api/types'
 import type { Retry, StudioView } from './state'
 import { plainText } from './text'
+import { cutRich, richText, visible } from './markdown'
 import { openDesigns } from './loop'
 
 export const MAX_PROMPT = 4000
@@ -29,8 +30,9 @@ export function cutWords(text: string, max: number): string {
 /** A button's width for its label: about 0.5 em a character plus padding, so the label never wraps. */
 export const buttonWidth = (label: string, fontSize: number): number => Math.ceil(label.length * fontSize * 0.5 + 30)
 
-/** Every message is cleaned of markdown and flattened to one paragraph, then cut: the panel shows a short version. */
-export const messageText = (m: Message): string => cutWords(plainText(m.text).replace(/\s+/g, ' ').trim(), MESSAGE_CHARS)
+/** Every message's Markdown becomes label rich text (studio/markdown.ts), cut to a short version of a few lines. */
+export const MESSAGE_LINES = 6
+export const messageText = (m: Message): string => cutRich(richText(m.text), MESSAGE_CHARS, MESSAGE_LINES)
 
 /**
  * React-ECS labels don't grow to fit wrapped text, so each bubble is given a height: an estimate of the wrapped lines
@@ -38,16 +40,16 @@ export const messageText = (m: Message): string => cutWords(plainText(m.text).re
  */
 export function bubbleHeight(text: string, fontSize: number, widthPx: number): number {
   const perLine = Math.max(1, Math.floor(widthPx / (fontSize * 0.47)))
-  const lines = text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0)
+  const lines = visible(text).split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0)
   return Math.ceil(lines * fontSize * 1.35)
 }
 
-/** An opened message: cleaned of markdown but keeping its paragraphs, cut only when very long. */
+/** An opened message: all of it, cut only when very long. */
 export const EXPANDED_CHARS = 3000
-export const fullText = (m: Message): string => cutWords(plainText(m.text).replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n'), EXPANDED_CHARS)
+export const fullText = (m: Message): string => cutRich(richText(m.text), EXPANDED_CHARS)
 
 /** Whether opening a message would show more than its short version. */
-export const canExpand = (m: Message): boolean => fullText(m).replace(/\s+/g, ' ').trim() !== messageText(m)
+export const canExpand = (m: Message): boolean => fullText(m) !== messageText(m)
 
 /** How many messages the scrolling chat holds before an Earlier button. */
 export const CHAT_PAGE = 30
@@ -117,7 +119,7 @@ export function plateSize(text: string, fontSize: number, wrapWidth: number): { 
   if (!text) return { width: 0, height: 0 }
   const charW = fontSize * 0.075
   const perLine = Math.max(1, Math.floor(wrapWidth / charW))
-  const lines = text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0)
+  const lines = visible(text).split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0)
   const longest = Math.min(perLine, Math.max(...text.split('\n').map((l) => l.length)))
   return { width: +(longest * charW + 0.24).toFixed(3), height: +(lines * fontSize * 0.17 + 0.16).toFixed(3) }
 }
