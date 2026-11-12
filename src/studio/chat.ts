@@ -38,8 +38,33 @@ export const messageText = (m: Message): string => cutWords(plainText(m.text).re
  */
 export function bubbleHeight(text: string, fontSize: number, widthPx: number): number {
   const perLine = Math.max(1, Math.floor(widthPx / (fontSize * 0.47)))
-  const lines = Math.max(1, Math.ceil(text.length / perLine))
+  const lines = text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0)
   return Math.ceil(lines * fontSize * 1.35)
+}
+
+/** An opened message: cleaned of markdown but keeping its paragraphs, cut only when very long. */
+export const EXPANDED_CHARS = 3000
+export const fullText = (m: Message): string => cutWords(plainText(m.text).replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n'), EXPANDED_CHARS)
+
+/** Whether opening a message would show more than its short version. */
+export const canExpand = (m: Message): boolean => fullText(m).replace(/\s+/g, ' ').trim() !== messageText(m)
+
+/** How many messages the scrolling chat holds before an Earlier button. */
+export const CHAT_PAGE = 30
+
+/** Starters for an empty design, then follow-ups once Virvi has built something. Three of each, by kind. */
+const STARTERS: Record<StudioKind, string[]> = {
+  wearable: ['A glowing crystal crown', 'A cosy hoodie with cat ears', 'Neon cyberpunk sneakers'],
+  emote: ['A happy victory dance', 'A dramatic theatre bow', 'Summon a swirl of sparkles'],
+  scene: ['A cosy reading nook chair', 'A little neon food stall', 'A floating crystal lamp'],
+}
+const FOLLOW_UPS: Record<StudioKind, string[]> = {
+  wearable: ['Make the colours bolder', 'Add a glowing trim', 'Make it a bit simpler'],
+  emote: ['Make it faster', 'Make it bigger and bouncier', 'End on a strong pose'],
+  scene: ['Make it smaller', 'Add warm lights', 'Try pastel colours'],
+}
+export function promptSuggestions(kind: StudioKind, messages: Message[]): string[] {
+  return messages.some((m) => m.role === 'agent') ? FOLLOW_UPS[kind] : STARTERS[kind]
 }
 
 /** The hologram's progress readout: the last two lines, cleaned and shortened. */

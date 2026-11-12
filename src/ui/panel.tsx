@@ -3,7 +3,7 @@
 import ReactEcs, { Input, Label, ReactEcsRenderer, UiEntity } from '@dcl/sdk/react-ecs'
 import type { StudioClient } from '../api/client'
 import type { MyInvite, StudioKind } from '../api/types'
-import { MAX_PROMPT, bubbleHeight, messageText, progressLines, outOfPrompts, promptBody, promptsBlocked, promptsLine, proposalSlots, retryAction, showsStudio, switcherDesigns, toggleSlot } from '../studio/chat'
+import { CHAT_PAGE, MAX_PROMPT, bubbleHeight, canExpand, fullText, messageText, promptSuggestions, progressLines, outOfPrompts, promptBody, promptsBlocked, promptsLine, proposalSlots, retryAction, showsStudio, switcherDesigns, toggleSlot } from '../studio/chat'
 import { PAUSED_NOTE } from '../studio/copy'
 import type { LoopState, StudioLoop } from '../studio/loop'
 import { acceptRefusal, boxState, canPrompt, designLabel, inviteCandidates, peopleRefusal, senderLabel, showSenders, VIEWER_NOTE, type NearbyPlayer } from '../studio/people'
@@ -52,6 +52,7 @@ const ui = {
   leave: new LeaveConfirm(),
   archive: new LeaveConfirm(), // the same second-click confirm, for Archive
   ticks: { messageId: '', ticked: [] as string[] },
+  expanded: new Set<string>(), // messages opened to their full text
 }
 
 let deps: PanelDeps
@@ -60,7 +61,7 @@ export const openPanel = () => { ui.open = true }
 
 /** `line`: the director's stage line; `held`: a collaboration line, which the stage line can't replace for SPEECH_MS. */
 export function updatePanel(state: LoopState, line: string | null, held: string | null = null) {
-  if (ui.state?.activeDesignId !== state.activeDesignId) { ui.page = 0; ui.refusal = null; resetRename(); ui.people = false; ui.inviting = false; ui.peopleRefusal = null; ui.leave.reset(); ui.archive.reset() }
+  if (ui.state?.activeDesignId !== state.activeDesignId) { ui.page = 0; ui.refusal = null; resetRename(); ui.people = false; ui.inviting = false; ui.peopleRefusal = null; ui.leave.reset(); ui.archive.reset(); ui.expanded.clear() }
   ui.state = state
   const now = Date.now()
   if (held !== null) { ui.line = held; ui.lineHold.hold(now) }
@@ -200,6 +201,18 @@ async function leaveDesign() {
   }
 }
 
+/** The chat's scroll view: tall enough for what it holds, up to a cap that leaves room for the prompt box. */
+const CHAT_MAX = 360
+function chatHeight(items: { id: string }[]): number {
+  const detail = ui.state?.detail
+  if (!detail || items.length === 0) return 60
+  const est = (items as typeof detail.messages).reduce((h, m) => {
+    const text = ui.expanded.has(m.id) ? fullText(m) : messageText(m)
+    return h + bubbleHeight(text, 17, 540) + 26 + (canExpand(m) ? 24 : 0) + (showSenders(detail) ? 18 : 0)
+  }, 0)
+  return Math.min(CHAT_MAX, est + 40)
+}
+
 function PanelUi() {
   if (!ui.open) return null
   const s = ui.state
@@ -217,7 +230,7 @@ function PanelUi() {
   const meId = deps.client.me()?.id ?? null
   const working = detail ? boxState(detail, meId) : null
   const showPicker = studio && !paused && !inPeople && !inInvite && (ui.picker || !s?.activeDesignId)
-  const page = detail ? pageMessages(detail.messages, ui.page, 3) : null
+  const page = detail ? pageMessages(detail.messages, ui.page, CHAT_PAGE) : null
   const pick = detail && view.stage === 'needs_input' && detail.design.kind === 'wearable' && mayPrompt ? proposalSlots(detail.messages) : null
   if (pick && ui.ticks.messageId !== pick.messageId) ui.ticks = { messageId: pick.messageId, ticked: pick.ticked }
   const retry = view.stage === 'failed' && detail && mayPrompt ? retryAction(view.retry, detail.messages) : null
@@ -277,16 +290,24 @@ function PanelUi() {
       )}
 
       {studio && !showPicker && !inPeople && !inInvite && page && (
-        <UiEntity uiTransform={{ width: '100%', maxHeight: 440, flexDirection: 'column', overflow: 'hidden', margin: { bottom: 8 } }}>
-          {page.hasEarlier && <Btn label="Earlier" onPress={() => { ui.page += 1 }} height={32} fontSize={16} />}
-          {page.items.length === 0 && <Label value="Tell Virvi what you'd like to make." fontSize={18} color={C.muted} uiTransform={{ margin: { top: 8, bottom: 8 } }} />}
-          {page.items.map((m) => (
-            <UiEntity key={m.id} uiTransform={{ width: '100%', flexDirection: 'column', flexShrink: 0, padding: 10, margin: { top: 6 } }} uiBackground={{ color: m.role === 'user' ? C.mine : C.card }}>
-              {detail && showSenders(detail) && senderLabel(m, meId) && <Label value={senderLabel(m, meId) ?? ''} fontSize={14} color={C.accent} uiTransform={{ height: 18 }} />}
-              <Label value={messageText(m)} fontSize={17} color={m.role === 'system' ? C.dim : C.text} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', height: bubbleHeight(messageText(m), 17, 560) }} />
-            </UiEntity>
-          ))}
+        // Newest first: the list scrolls, and a scroll view opens at its top
+        <UiEntity uiTransform={{ width: '100%', height: chatHeight(page.items), flexDirection: 'column', overflow: 'scroll', margin: { bottom: 8 } }}>
           {page.hasLater && <Btn label="Later" onPress={() => { ui.page = Math.max(0, ui.page - 1) }} height={32} fontSize={16} />}
+          {page.items.length === 0 && <Label value="Tell Virvi what you'd like to make." fontSize={18} color={C.muted} uiTransform={{ margin: { top: 8, bottom: 8 } }} />}
+          {[...page.items].reverse().map((m) => {
+            const open = ui.expanded.has(m.id)
+            const more = canExpand(m)
+            const text = open ? fullText(m) : messageText(m)
+            return (
+              <UiEntity key={m.id} uiTransform={{ width: '100%', flexDirection: 'column', flexShrink: 0, padding: 10, margin: { top: 6 } }} uiBackground={{ color: m.role === 'user' ? C.mine : C.card }}
+                onMouseDown={more ? () => { if (open) ui.expanded.delete(m.id); else ui.expanded.add(m.id) } : undefined}>
+                {detail && showSenders(detail) && senderLabel(m, meId) && <Label value={senderLabel(m, meId) ?? ''} fontSize={14} color={C.accent} uiTransform={{ height: 18 }} />}
+                <Label value={text} fontSize={17} color={m.role === 'system' ? C.dim : C.text} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', height: bubbleHeight(text, 17, 540) }} />
+                {more && <Label value={open ? 'Show less' : 'Show more'} fontSize={14} color={C.accent} textAlign="middle-left" uiTransform={{ height: 20, margin: { top: 4 } }} />}
+              </UiEntity>
+            )
+          })}
+          {page.hasEarlier && <Btn label="Earlier" onPress={() => { ui.page += 1 }} height={32} fontSize={16} />}
         </UiEntity>
       )}
 
@@ -295,20 +316,33 @@ function PanelUi() {
 
       {studio && !showPicker && !inPeople && !inInvite && viewer && <Label value={VIEWER_NOTE} fontSize={17} color={C.dim} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', height: bubbleHeight(VIEWER_NOTE, 17, 584), margin: { top: 8 } }} />}
       {studio && !showPicker && !inPeople && !inInvite && !viewer && (
-        <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', alignItems: 'center', margin: { top: 8 } }}>
+        <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', margin: { top: 8 } }}>
+          {!busy && !ui.draft && !pick && detail && (
+            <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', flexWrap: 'wrap', margin: { bottom: 6 } }}>
+              {promptSuggestions(detail.design.kind, detail.messages).map((t) => (
+                <UiEntity key={t} uiTransform={{ flexShrink: 0, margin: { right: 6, bottom: 6 } }}>
+                  <Btn label={t} onPress={() => { ui.draft = t }} height={32} fontSize={15} />
+                </UiEntity>
+              ))}
+            </UiEntity>
+          )}
           <Input
-            uiTransform={{ width: 470, height: 48, margin: { right: 8 } }}
+            uiTransform={{ width: '100%', height: 96 }}
             uiBackground={{ color: C.card }}
             color={C.text}
             placeholderColor={C.muted}
-            placeholder="Tell Virvi what you'd like to make."
+            placeholder={detail?.messages.length ? 'Ask Virvi for a change, or pick an idea above.' : "Tell Virvi what you'd like to make, or pick an idea above."}
             fontSize={18}
+            textAlign="top-left"
             value={ui.draft}
             disabled={busy}
             onChange={(v) => { ui.draft = v.slice(0, MAX_PROMPT) }}
             onSubmit={() => { if (canSend) send(promptBody(ui.draft, pick ? ui.ticks.ticked : null)) }}
           />
-          <Btn label="Send" primary disabled={!canSend} onPress={() => send(promptBody(ui.draft, pick ? ui.ticks.ticked : null))} />
+          <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', justifyContent: 'flex-end', margin: { top: 8 } }}>
+            {!!ui.draft && <Btn label="Clear" onPress={() => { ui.draft = '' }} disabled={busy} />}
+            <Btn label="Send" primary disabled={!canSend} onPress={() => send(promptBody(ui.draft, pick ? ui.ticks.ticked : null))} />
+          </UiEntity>
         </UiEntity>
       )}
       {refusalToShow(ui.refusal?.text ?? null, viewer) && <Label value={ui.refusal?.text ?? ''} fontSize={17} color={C.red} textWrap="wrap" textAlign="top-left" uiTransform={{ width: '100%', height: bubbleHeight(ui.refusal?.text ?? '', 17, 584), margin: { top: 6 } }} />}

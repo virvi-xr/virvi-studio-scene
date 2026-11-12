@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cut, cutWords, buttonWidth, messageText, bubbleHeight, plateSize, progressLines, promptsLine, outOfPrompts, switcherDesigns, proposalSlots, toggleSlot, promptBody, retryAction, KIND_CHOICES, MAX_PROMPT, showsStudio, promptsBlocked } from '../src/studio/chat'
+import { cut, cutWords, buttonWidth, messageText, bubbleHeight, canExpand, fullText, promptSuggestions, EXPANDED_CHARS, plateSize, progressLines, promptsLine, outOfPrompts, switcherDesigns, proposalSlots, toggleSlot, promptBody, retryAction, KIND_CHOICES, MAX_PROMPT, showsStudio, promptsBlocked } from '../src/studio/chat'
 import type { Message, PublicDesign, Usage } from '../src/api/types'
 
 const msg = (role: Message['role'], text: string, proposal: Message['proposal'] = null): Message =>
@@ -149,5 +149,29 @@ describe('buttonWidth', () => {
   it('fits the label at its font size, plus padding, and grows with the label', () => {
     expect(buttonWidth('Invite', 18)).toBeGreaterThan(6 * 18 * 0.45)
     expect(buttonWidth('New design', 18)).toBeGreaterThan(buttonWidth('Invite', 18))
+  })
+})
+
+describe('opening a message', () => {
+  it('keeps paragraphs in the full text and offers it only when there is more to show', () => {
+    const long = msg('agent', `**Done.**\n\n${'word '.repeat(120)}`)
+    expect(fullText(long).startsWith('Done.\n\nword')).toBe(true)
+    expect(canExpand(long)).toBe(true)
+    expect(canExpand(msg('agent', 'Short and sweet.'))).toBe(false)
+    expect(fullText(msg('agent', 'x'.repeat(5000)))).toHaveLength(EXPANDED_CHARS)
+  })
+  it('counts each paragraph as its own lines', () => {
+    expect(bubbleHeight('a\nb\nc', 17, 560)).toBe(bubbleHeight('a', 17, 560) * 3)
+  })
+})
+
+describe('promptSuggestions', () => {
+  it('offers starters, then follow-ups once Virvi has answered', () => {
+    expect(promptSuggestions('emote', [])).toContain('A happy victory dance')
+    expect(promptSuggestions('wearable', [msg('agent', 'Built it')])).toContain('Add a glowing trim')
+    for (const k of ['wearable', 'emote', 'scene'] as const) {
+      expect(promptSuggestions(k, [])).toHaveLength(3)
+      for (const t of promptSuggestions(k, [])) expect(buttonWidth(t, 15)).toBeLessThan(290)
+    }
   })
 })
